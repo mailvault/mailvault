@@ -205,7 +205,7 @@ func TestEndToEnd_TextPostgresCannotStoreIsTheCallersError(t *testing.T) {
 	// failure of a real endpoint, and has to be recorded: answering 404
 	// would tell the smtp role the endpoint is gone.
 	status, body = call(http.MethodPost, "/internal/v1/endpoint-health", testInternalToken,
-		`{"endpoint_id":"`+endpointID+`","ok":false,"reason":"connection re\u0000set"}`)
+		`{"endpoint_id":"`+endpointID+`","version":2,"ok":false,"reason":"connection re\u0000set"}`)
 	assert.Equal(t, http.StatusNoContent, status, body)
 	var failures int
 	var lastError string

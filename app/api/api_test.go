@@ -557,6 +557,7 @@ func (f *fakeResolver) ResolveRecipient(_ context.Context, domain, localPart str
 // healthCall is one recorded RecordOutcome invocation, captured so a test
 // can assert on exactly what the handler forwarded.
 type healthCall struct {
+	Version    int64
 	EndpointID string
 	OK         bool
 	Reason     string
@@ -577,13 +578,13 @@ func newFakeHealthRecorder() *fakeHealthRecorder {
 	return &fakeHealthRecorder{}
 }
 
-func (f *fakeHealthRecorder) RecordOutcome(_ context.Context, endpointID string, ok bool, reason string, at time.Time) error {
+func (f *fakeHealthRecorder) RecordOutcome(_ context.Context, endpointID string, version int64, ok bool, reason string, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return f.err
 	}
-	f.calls = append(f.calls, healthCall{EndpointID: endpointID, OK: ok, Reason: reason, At: at})
+	f.calls = append(f.calls, healthCall{EndpointID: endpointID, Version: version, OK: ok, Reason: reason, At: at})
 	return nil
 }
 
@@ -715,6 +716,7 @@ func (f *fakeEndpointRepo) Update(_ context.Context, userID, id string, in endpo
 		return endpoint.Endpoint{}, endpoint.ErrVersionMismatch
 	}
 	if e.URL != in.URL {
+		e.ConsecutiveFailures, e.LastError, e.LastSuccessAt, e.LastFailureAt = 0, "", nil, nil
 		e.State, e.VerifyToken, e.VerifiedAt = endpoint.StatePending, in.Token, nil
 	}
 	e.URL, e.AgeRecipient, e.Encrypt, e.Format = in.URL, in.AgeRecipient, in.Encrypt, in.Format
@@ -750,12 +752,18 @@ func (f *fakeEndpointRepo) MarkVerified(_ context.Context, id, url, token string
 	return nil
 }
 
-func (f *fakeEndpointRepo) RecordOutcome(_ context.Context, id string, ok bool, reason string, at time.Time) error {
+func (f *fakeEndpointRepo) RecordOutcome(_ context.Context, id string, version int64, ok bool, reason string, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	e, found := f.items[id]
 	if !found {
 		return endpoint.ErrNotFound
+	}
+	if version == 0 {
+		version = 1
+	}
+	if version != e.Version {
+		return nil
 	}
 	if ok {
 		e.ConsecutiveFailures, e.LastError, e.LastSuccessAt = 0, "", &at

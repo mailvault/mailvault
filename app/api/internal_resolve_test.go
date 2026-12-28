@@ -189,6 +189,7 @@ func TestInternalResolve_IncludesVerifiedEndpointsAndOmitsVerifyToken(t *testing
 		AddressID: "addr-1",
 		Endpoints: []forward.Endpoint{{
 			ID:           "ep-1",
+			Version:      7,
 			URL:          "https://hooks.test/m",
 			AgeRecipient: "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p",
 			Format:       "json",
@@ -209,6 +210,7 @@ func TestInternalResolve_IncludesVerifiedEndpointsAndOmitsVerifyToken(t *testing
 	ep, ok := endpoints[0].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "ep-1", ep["id"])
+	assert.Equal(t, float64(7), ep["version"])
 	assert.Equal(t, "https://hooks.test/m", ep["url"])
 	assert.Equal(t, "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p", ep["age_recipient"])
 	assert.Equal(t, "json", ep["format"])

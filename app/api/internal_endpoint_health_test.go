@@ -70,11 +70,12 @@ func TestInternalEndpointHealth_RecordsAnOutcome(t *testing.T) {
 	ts := newTestServer(t, Config{InternalToken: testInternalToken})
 
 	status, _ := ts.do(t, http.MethodPost, "/internal/v1/endpoint-health", testInternalToken,
-		map[string]any{"endpoint_id": "ep-1", "ok": false, "reason": "endpoint replied 500"})
+		map[string]any{"endpoint_id": "ep-1", "version": 7, "ok": false, "reason": "endpoint replied 500"})
 	assert.Equal(t, http.StatusNoContent, status)
 
 	calls := ts.health.callsFor("ep-1")
 	require.Len(t, calls, 1)
+	assert.Equal(t, int64(7), calls[0].Version)
 	assert.False(t, calls[0].OK)
 	assert.Equal(t, "endpoint replied 500", calls[0].Reason)
 }

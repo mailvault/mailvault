@@ -491,7 +491,7 @@ func TestPost_LeaksNoPlaintextIntoLogs(t *testing.T) {
 
 func TestPost_WritesNothingAnywhere(t *testing.T) {
 	// The Recorder is the only write path a delivery has, and it may carry
-	// an endpoint id, a boolean and a short reason — never message content.
+	// an endpoint id, version, a boolean and a short reason — never message content.
 	id, err := age.GenerateX25519Identity()
 	require.NoError(t, err)
 	srv := httptest.NewServer(stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, _ *stdhttp.Request) {
@@ -512,7 +512,7 @@ func TestPost_WritesNothingAnywhere(t *testing.T) {
 
 	_, err = p.Post(context.Background(), []forward.PostTarget{{
 		Endpoint: forward.Endpoint{
-			ID: "ep-1", URL: srv.URL, AgeRecipient: id.Recipient().String(),
+			ID: "ep-1", Version: 7, URL: srv.URL, AgeRecipient: id.Recipient().String(),
 			Encrypt: true, Format: hookpayload.FormatJSON,
 		},
 		Recipient: "hi@example.com",
@@ -522,6 +522,7 @@ func TestPost_WritesNothingAnywhere(t *testing.T) {
 	require.Len(t, rec.calls, 1)
 	assert.Equal(t, "ep-1", rec.calls[0].endpointID)
 	assert.False(t, rec.calls[0].ok)
+	assert.Equal(t, int64(7), rec.calls[0].version)
 	assert.NotContains(t, rec.calls[0].reason, "the secret body")
 	assert.NotContains(t, rec.calls[0].reason, "hi@example.com")
 }
@@ -572,6 +573,7 @@ func TestPost_NilRecorderIsLegal(t *testing.T) {
 }
 
 type recordedOutcome struct {
+	version    int64
 	endpointID string
 	ok         bool
 	reason     string
@@ -582,10 +584,10 @@ type recordingRecorder struct {
 	calls []recordedOutcome
 }
 
-func (r *recordingRecorder) RecordOutcome(_ context.Context, endpointID string, ok bool, reason string) error {
+func (r *recordingRecorder) RecordOutcome(_ context.Context, endpointID string, version int64, ok bool, reason string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.calls = append(r.calls, recordedOutcome{endpointID, ok, reason})
+	r.calls = append(r.calls, recordedOutcome{version, endpointID, ok, reason})
 	return nil
 }
 

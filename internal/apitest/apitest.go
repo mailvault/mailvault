@@ -833,6 +833,7 @@ func (s *Store) Update(_ context.Context, userID, id string, in endpoint.Change)
 		return endpoint.Endpoint{}, endpoint.ErrVersionMismatch
 	}
 	if e.URL != in.URL {
+		e.ConsecutiveFailures, e.LastError, e.LastSuccessAt, e.LastFailureAt = 0, "", nil, nil
 		e.State, e.VerifyToken, e.VerifiedAt = endpoint.StatePending, in.Token, nil
 	}
 	e.URL, e.AgeRecipient, e.Encrypt, e.Format = in.URL, in.AgeRecipient, in.Encrypt, in.Format
@@ -876,13 +877,19 @@ func (s *Store) MarkVerified(_ context.Context, id, url, token string, at time.T
 }
 
 // RecordOutcome updates the health columns for id.
-func (s *Store) RecordOutcome(_ context.Context, id string, ok bool, reason string, at time.Time) error {
+func (s *Store) RecordOutcome(_ context.Context, id string, version int64, ok bool, reason string, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	e, ok2 := s.endpoints[id]
 	if !ok2 {
 		return endpoint.ErrNotFound
+	}
+	if version == 0 {
+		version = 1
+	}
+	if version != e.Version {
+		return nil
 	}
 	if ok {
 		e.ConsecutiveFailures, e.LastError, e.LastSuccessAt = 0, "", &at

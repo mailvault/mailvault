@@ -58,7 +58,7 @@ type Inbox struct {
 // Endpoint is one HTTP delivery target attached to a recipient address. It
 // is deliberately a different, smaller type than endpoint.Endpoint: this
 // package is on the SMTP hot path and needs only what a POST needs, and
-// duplicating five fields keeps domain/forward from depending on
+// duplicating these fields keeps domain/forward from depending on
 // domain/endpoint. The same reasoning is why gateways/resolver/api
 // duplicates the resolve wire contract rather than importing it.
 // The JSON tags are the wire contract for BOTH the resolve response
@@ -66,6 +66,7 @@ type Inbox struct {
 // (gateways/repository/pg/forward.go). They live on the type so those two
 // cannot drift apart.
 type Endpoint struct {
+	Version      int64  `json:"version,omitempty"`
 	ID           string `json:"id"`
 	URL          string `json:"url"`
 	AgeRecipient string `json:"age_recipient"` // "" exactly when Encrypt is false

@@ -24,7 +24,7 @@ import (
 // *pg.EndpointRepository — its RecordOutcome already has this exact
 // signature — and by any test double this package's tests build.
 type EndpointHealthRecorder interface {
-	RecordOutcome(ctx context.Context, endpointID string, ok bool, reason string, at time.Time) error
+	RecordOutcome(ctx context.Context, endpointID string, version int64, ok bool, reason string, at time.Time) error
 }
 
 // resolveResponse is the wire shape of a successful resolve. There is
@@ -38,7 +38,7 @@ type resolveResponse struct {
 	Destinations []string `json:"destinations"`
 	ViaCatchAll  bool     `json:"via_catch_all"`
 	// Endpoints carries each endpoint's PUBLIC key, its URL, its format and
-	// its id — everything a POST needs and nothing else. forward.Endpoint
+	// its id and version for reporting the outcome. forward.Endpoint
 	// has no field for the verification token at all, so there is nothing
 	// here for a compromised SMTP pod to re-verify an endpoint with, or to
 	// enumerate a user's estate beyond what this one recipient already
@@ -162,6 +162,7 @@ const endpointHealthBodyLimit = 4 << 10
 // endpointHealthRequest is the wire shape of a delivery outcome report.
 type endpointHealthRequest struct {
 	EndpointID string `json:"endpoint_id"`
+	Version    int64  `json:"version,omitempty"`
 	OK         bool   `json:"ok"`
 	Reason     string `json:"reason"`
 }
@@ -172,7 +173,7 @@ type endpointHealthRequest struct {
 // of its own.
 //
 // It writes only the health columns (see endpoint.Repository.RecordOutcome)
-// and takes no user context — an endpoint id is all it needs and all it can
+// and takes no user context. The resolved id and version limit what it can
 // touch — so the worst this route allows is making one endpoint look healthier
 // or sicker than it is. It is not the worst a leaked internal token allows:
 // see depositInbox. reason is never logged: it
@@ -187,7 +188,7 @@ func (h *handler) endpointHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.endpointHealthRecorder.RecordOutcome(r.Context(), req.EndpointID, req.OK, req.Reason, time.Now().UTC()); err != nil {
+	if err := h.endpointHealthRecorder.RecordOutcome(r.Context(), req.EndpointID, req.Version, req.OK, req.Reason, time.Now().UTC()); err != nil {
 		// An unknown endpoint id is not a server fault and must not be
 		// retried: the endpoint was most likely deleted between resolve and
 		// delivery.

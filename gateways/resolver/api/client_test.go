@@ -414,7 +414,7 @@ func TestRecordOutcome_PostsTheExpectedRequest(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestClient(t, srv.URL)
-	err := c.RecordOutcome(context.Background(), "ep-1", false, "endpoint replied 500")
+	err := c.RecordOutcome(context.Background(), "ep-1", 7, false, "endpoint replied 500")
 	require.NoError(t, err)
 
 	assert.Equal(t, http.MethodPost, gotMethod)
@@ -422,6 +422,7 @@ func TestRecordOutcome_PostsTheExpectedRequest(t *testing.T) {
 	assert.Equal(t, "Bearer "+testToken, gotAuth)
 	assert.Equal(t, "application/json", gotContentType)
 	assert.Equal(t, "ep-1", gotBody["endpoint_id"])
+	assert.Equal(t, float64(7), gotBody["version"])
 	assert.Equal(t, false, gotBody["ok"])
 	assert.Equal(t, "endpoint replied 500", gotBody["reason"])
 }
@@ -433,7 +434,7 @@ func TestRecordOutcome_NonSuccessStatusIsUnavailable(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestClient(t, srv.URL)
-	err := c.RecordOutcome(context.Background(), "ep-1", true, "")
+	err := c.RecordOutcome(context.Background(), "ep-1", 7, true, "")
 	assert.ErrorIs(t, err, ErrUnavailable)
 }
 
@@ -444,7 +445,7 @@ func TestRecordOutcome_SuccessOnNoContent(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestClient(t, srv.URL)
-	assert.NoError(t, c.RecordOutcome(context.Background(), "ep-1", true, ""))
+	assert.NoError(t, c.RecordOutcome(context.Background(), "ep-1", 7, true, ""))
 }
 
 // TestRecordOutcome_ConnectionRefusedNeverLeaksTheReason mirrors
@@ -462,7 +463,7 @@ func TestRecordOutcome_ConnectionRefusedNeverLeaksTheReason(t *testing.T) {
 	require.NoError(t, ln.Close())
 
 	c := newTestClient(t, "http://"+addr)
-	err = c.RecordOutcome(context.Background(), "ep-1", false, reason)
+	err = c.RecordOutcome(context.Background(), "ep-1", 7, false, reason)
 	assert.ErrorIs(t, err, ErrUnavailable)
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), reason)

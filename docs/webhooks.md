@@ -757,3 +757,15 @@ it.
 - [ ] Return `410` only when the endpoint is genuinely retired for good.
 - [ ] Keep the age private key off the box that faces the internet if you
       can; the signature check does not need it.
+
+### Health after an edit
+
+Changing the URL clears the previous destination’s success and failure
+history. A delivery already in progress can finish, but its result only
+updates health if the endpoint still has the version resolved for delivery.
+This also applies when a URL changes and then changes back.
+
+In a split deployment upgrade the API first. Until the SMTP process is
+upgraded, its reports carry no version. The new API accepts them for
+endpoints that have never been edited and ignores them for edited ones.
+Delivery continues during the upgrade.

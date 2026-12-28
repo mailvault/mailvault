@@ -132,10 +132,12 @@ type Repository interface {
 	// ownership-checked read, and the pair it passes came from that read.
 	MarkVerified(ctx context.Context, id, url, token string, at time.Time) error
 
+	// Ignore outcomes from earlier configuration versions. An unversioned
+	// report from an older smtp role applies only to the initial version.
 	// RecordOutcome updates the health columns. It takes no userID: it is
 	// called from the delivery path, which has an endpoint id and no user
 	// context, and it can only ever touch the health columns.
-	RecordOutcome(ctx context.Context, id string, ok bool, reason string, at time.Time) error
+	RecordOutcome(ctx context.Context, id string, version int64, ok bool, reason string, at time.Time) error
 }
 
 // Attaching endpoints to an address is deliberately NOT part of this

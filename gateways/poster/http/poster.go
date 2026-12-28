@@ -36,14 +36,14 @@ const challengeReplyLimit = 8 << 10
 const recordTimeout = 5 * time.Second
 
 // Recorder is the health-tracking write path a delivery may use. It is
-// deliberately narrower than any repository interface: an endpoint id, a
+// deliberately narrower than any repository interface: an endpoint id, version, a
 // success bit and a short reason are all a delivery has to report, and all
 // it should ever be able to write.
 //
 // A nil Recorder on Config is legal and means health is not tracked; a
 // delivery's outcome must never depend on whether one is wired up.
 type Recorder interface {
-	RecordOutcome(ctx context.Context, endpointID string, ok bool, reason string) error
+	RecordOutcome(ctx context.Context, endpointID string, version int64, ok bool, reason string) error
 }
 
 // Config configures a Poster.
@@ -100,7 +100,7 @@ func (p *Poster) Post(ctx context.Context, targets []forward.PostTarget, raw []b
 // fires on every return path — a nil error included — instead of a
 // p.record call being duplicated at each early return.
 func (p *Poster) postOne(ctx context.Context, t forward.PostTarget, raw []byte, env forward.PostEnvelope) (err error) {
-	defer func() { p.record(t.Endpoint.ID, err) }()
+	defer func() { p.record(t.Endpoint.ID, t.Endpoint.Version, err) }()
 
 	// Re-screened per delivery, not only at endpoint add: DNS moves, and the
 	// dialer's own check is the backstop rather than the first line.
@@ -231,7 +231,7 @@ func (p *Poster) postOne(ctx context.Context, t forward.PostTarget, raw []byte, 
 // deliberately not on the delivery's ctx — a delivery that already
 // succeeded (or failed) must not have this write cancelled by the SMTP
 // deadline expiring a moment later.
-func (p *Poster) record(endpointID string, deliveryErr error) {
+func (p *Poster) record(endpointID string, version int64, deliveryErr error) {
 	if p.cfg.Recorder == nil {
 		return
 	}
@@ -252,7 +252,7 @@ func (p *Poster) record(endpointID string, deliveryErr error) {
 
 	rctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
 	defer cancel()
-	if err := p.cfg.Recorder.RecordOutcome(rctx, endpointID, ok, reason); err != nil {
+	if err := p.cfg.Recorder.RecordOutcome(rctx, endpointID, version, ok, reason); err != nil {
 		p.cfg.Log.WarnContext(rctx, "recording endpoint health failed",
 			slog.String("endpoint_id", endpointID))
 	}

@@ -101,6 +101,7 @@ func TestForwardRepository_ResolveReturnsOnlyVerifiedEndpoints(t *testing.T) {
 	// rule is enforced, so every delivery path inherits it.
 	require.Len(t, route.Endpoints, 1)
 	assert.Equal(t, verified.ID, route.Endpoints[0].ID)
+	assert.Equal(t, verified.Version, route.Endpoints[0].Version)
 	assert.Equal(t, verified.URL, route.Endpoints[0].URL)
 	assert.Equal(t, "json", route.Endpoints[0].Format)
 	assert.True(t, route.Endpoints[0].Encrypt)
@@ -165,6 +166,7 @@ func TestForwardRepository_ResolveCatchAllCarriesEndpoints(t *testing.T) {
 	assert.True(t, route.ViaCatchAll)
 	require.Len(t, route.Endpoints, 1)
 	assert.Equal(t, verified.ID, route.Endpoints[0].ID)
+	assert.Equal(t, verified.Version, route.Endpoints[0].Version)
 }
 
 // TestForwardRepository_ResolveCarriesTheInbox covers both branches of the

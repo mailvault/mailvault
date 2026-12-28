@@ -243,6 +243,11 @@ func TestEndToEndSMTPRoleReportsEndpointHealthOverTheInternalAPI(t *testing.T) {
 	endpointID := seedAliasWithEndpoint(t, pool, domainID, "hooks",
 		endpointSrv.URL, identity.Recipient().String())
 
+	// An unversioned report can update the initial version. Use an edited
+	// row so dropping the version anywhere on the round trip fails the test.
+	_, err = pool.Exec(ctx, "UPDATE endpoints SET config_version = 2 WHERE id = $1", endpointID)
+	require.NoError(t, err)
+
 	apiLog := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ts := httptest.NewServer(newRouter(
 		Config{InternalToken: testInternalToken},

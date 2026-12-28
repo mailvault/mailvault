@@ -64,6 +64,7 @@ func endpointsAggSQL(addressCol string) string {
 	return `COALESCE((
 		SELECT json_agg(json_build_object(
 			'id',            e.id::text,
+ 'version', e.config_version,
 			'url',           e.url,
 			'age_recipient', COALESCE(e.age_recipient, ''),
 			'format',        e.format::text,

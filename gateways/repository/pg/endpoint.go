@@ -181,6 +181,10 @@ SET url = $3, age_recipient = $4, encrypt = $5, format = $6::endpoint_format,
     state        = CASE WHEN e.url = $3 THEN e.state ELSE 'pending'::endpoint_state END,
     verify_token = CASE WHEN e.url = $3 THEN e.verify_token ELSE $7 END,
     verified_at  = CASE WHEN e.url = $3 THEN e.verified_at END,
+    consecutive_failures = CASE WHEN e.url = $3 THEN e.consecutive_failures ELSE 0 END,
+    last_success_at = CASE WHEN e.url = $3 THEN e.last_success_at END,
+    last_failure_at = CASE WHEN e.url = $3 THEN e.last_failure_at END,
+    last_error = CASE WHEN e.url = $3 THEN e.last_error END,
     config_version = e.config_version + 1,
     updated_at = now()
 WHERE e.user_id = $1 AND e.id = $2 AND ($8::bigint = 0 OR e.config_version = $8)
@@ -287,16 +291,21 @@ UPDATE endpoints SET
     last_failure_at      = CASE WHEN $2 THEN last_failure_at ELSE $4 END,
     last_error           = CASE WHEN $2 THEN NULL ELSE left($3, 200) END,
     updated_at           = now()
-WHERE id = $1`
+WHERE id = $1 AND config_version = $5`
 
 // RecordOutcome writes only the health columns. A success resets the
 // failure counter and clears last_error, so health describes now rather
 // than history. reason must never be a response body — see the migration
 // comment on last_error.
-func (r *EndpointRepository) RecordOutcome(ctx context.Context, id string, ok bool, reason string, at time.Time) error {
+func (r *EndpointRepository) RecordOutcome(ctx context.Context, id string, version int64, ok bool, reason string, at time.Time) error {
 	// reason is made storable first, which leaves id as the only parameter
 	// Postgres can refuse to read.
-	tag, err := r.pool.Exec(ctx, recordEndpointOutcomeSQL, id, ok, storableText(reason), at)
+	// An older smtp role sends no version. Only a never-edited endpoint
+	// can still be known to match the configuration it resolved.
+	if version == 0 {
+		version = 1
+	}
+	tag, err := r.pool.Exec(ctx, recordEndpointOutcomeSQL, id, ok, storableText(reason), at, version)
 	switch {
 	case isUnreadableID(err):
 		return endpoint.ErrNotFound
@@ -304,7 +313,14 @@ func (r *EndpointRepository) RecordOutcome(ctx context.Context, id string, ok bo
 		return fmt.Errorf("recording endpoint outcome: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return endpoint.ErrNotFound
+		// A late report for an earlier edit has nothing left to record.
+		var exists bool
+		if err := r.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM endpoints WHERE id = $1)", id).Scan(&exists); err != nil {
+			return fmt.Errorf("checking endpoint after recording health: %w", err)
+		}
+		if !exists {
+			return endpoint.ErrNotFound
+		}
 	}
 	return nil
 }
@@ -323,6 +339,6 @@ func NewEndpointHealth(repo *EndpointRepository) *EndpointHealth {
 }
 
 // RecordOutcome reports one delivery outcome, stamped with the current time.
-func (h *EndpointHealth) RecordOutcome(ctx context.Context, endpointID string, ok bool, reason string) error {
-	return h.repo.RecordOutcome(ctx, endpointID, ok, reason, time.Now().UTC())
+func (h *EndpointHealth) RecordOutcome(ctx context.Context, endpointID string, version int64, ok bool, reason string) error {
+	return h.repo.RecordOutcome(ctx, endpointID, version, ok, reason, time.Now().UTC())
 }

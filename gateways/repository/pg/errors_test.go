@@ -84,7 +84,7 @@ func TestRepositories_AFaultIsNotReportedAsNotFound(t *testing.T) {
 		"DeleteAddress":          func() error { return routes.DeleteAddress(ctx, id, id) },
 		"endpoint Get":           func() error { _, err := endpoints.Get(ctx, id, id); return err },
 		"endpoint Delete":        func() error { return endpoints.Delete(ctx, id, id) },
-		"endpoint RecordOutcome": func() error { return endpoints.RecordOutcome(ctx, id, false, "timeout", time.Now()) },
+		"endpoint RecordOutcome": func() error { return endpoints.RecordOutcome(ctx, id, 1, false, "timeout", time.Now()) },
 		"inbox Get":              func() error { _, err := inboxes.Get(ctx, id, id); return err },
 		"inbox Delete":           func() error { return inboxes.Delete(ctx, id, id) },
 	}

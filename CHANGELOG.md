@@ -22,6 +22,8 @@ is available for testing.
 - The Go client accepts named fields with `CreateAddress(ctx, AddAddressInput)`
   and `ReplaceAddress(ctx, id, UpdateAddressInput, opts...)`. The positional
   `AddAddress` and `UpdateAddress` methods still work.
+- Changing a webhook URL clears its health history. Late delivery reports
+  from earlier configurations no longer change the current status.
 - `SDKVersion()` and the default `mailvault-go/` User-Agent use the module
   version recorded by Go, falling back to `dev` for a local build.
 

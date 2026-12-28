@@ -122,8 +122,8 @@ func TestEndpointRepository_RecordOutcomeTracksConsecutiveFailures(t *testing.T)
 	require.NoError(t, err)
 
 	now := time.Now().UTC()
-	require.NoError(t, repo.RecordOutcome(ctx, created.ID, false, "status 500", now))
-	require.NoError(t, repo.RecordOutcome(ctx, created.ID, false, "timeout", now))
+	require.NoError(t, repo.RecordOutcome(ctx, created.ID, created.Version, false, "status 500", now))
+	require.NoError(t, repo.RecordOutcome(ctx, created.ID, created.Version, false, "timeout", now))
 
 	got, err := repo.Get(ctx, userID, created.ID)
 	require.NoError(t, err)
@@ -133,7 +133,7 @@ func TestEndpointRepository_RecordOutcomeTracksConsecutiveFailures(t *testing.T)
 
 	// A success resets the counter and clears the error, so "unhealthy" is
 	// about now rather than about history.
-	require.NoError(t, repo.RecordOutcome(ctx, created.ID, true, "", now))
+	require.NoError(t, repo.RecordOutcome(ctx, created.ID, created.Version, true, "", now))
 	got, err = repo.Get(ctx, userID, created.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 0, got.ConsecutiveFailures)
@@ -155,7 +155,7 @@ func TestEndpointHealth_RecordOutcomeWritesTheUnderlyingRepository(t *testing.T)
 	require.NoError(t, err)
 
 	health := pg.NewEndpointHealth(repo)
-	require.NoError(t, health.RecordOutcome(ctx, created.ID, false, "endpoint replied 500"))
+	require.NoError(t, health.RecordOutcome(ctx, created.ID, created.Version, false, "endpoint replied 500"))
 
 	got, err := repo.Get(ctx, userID, created.ID)
 	require.NoError(t, err)
@@ -163,7 +163,7 @@ func TestEndpointHealth_RecordOutcomeWritesTheUnderlyingRepository(t *testing.T)
 	assert.Equal(t, "endpoint replied 500", got.LastError)
 	assert.NotNil(t, got.LastFailureAt)
 
-	require.NoError(t, health.RecordOutcome(ctx, created.ID, true, ""))
+	require.NoError(t, health.RecordOutcome(ctx, created.ID, created.Version, true, ""))
 	got, err = repo.Get(ctx, userID, created.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 0, got.ConsecutiveFailures)
@@ -548,8 +548,8 @@ func TestEndpointRepository_HealthAndVerificationDoNotMoveTheVersion(t *testing.
 	require.NoError(t, err)
 
 	now := time.Now().UTC()
-	require.NoError(t, repo.RecordOutcome(ctx, created.ID, false, "status 500", now))
-	require.NoError(t, repo.RecordOutcome(ctx, created.ID, true, "", now))
+	require.NoError(t, repo.RecordOutcome(ctx, created.ID, created.Version, false, "status 500", now))
+	require.NoError(t, repo.RecordOutcome(ctx, created.ID, created.Version, true, "", now))
 	require.NoError(t, repo.MarkVerified(ctx, created.ID, sampleURL, sampleToken, now))
 
 	got, err := repo.Get(ctx, userID, created.ID)
@@ -642,4 +642,40 @@ func TestEndpointRepository_DeleteRemovesTheOwnersEndpoint(t *testing.T) {
 
 	_, err = repo.Get(ctx, userID, created.ID)
 	assert.ErrorIs(t, err, endpoint.ErrNotFound)
+}
+
+func TestEndpointHealthFollowsTheResolvedConfiguration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires docker")
+	}
+	repo, _, owner, ctx := newEndpointFixture(t)
+	a, err := repo.Create(ctx, sampleEndpoint(owner))
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	require.NoError(t, repo.MarkVerified(ctx, a.ID, sampleURL, sampleToken, now))
+	require.NoError(t, repo.RecordOutcome(ctx, a.ID, a.Version, false, "old", now))
+	b, err := repo.Update(ctx, owner, a.ID, sampleChange(movedURL, movedToken))
+	require.NoError(t, err)
+	assert.Zero(t, b.ConsecutiveFailures)
+	assert.Empty(t, b.LastError)
+	assert.Nil(t, b.LastFailureAt)
+	require.NoError(t, repo.MarkVerified(ctx, b.ID, movedURL, movedToken, now))
+	require.NoError(t, repo.RecordOutcome(ctx, b.ID, b.Version, false, "current", now))
+	for _, v := range []int64{a.Version, 0} {
+		require.NoError(t, repo.RecordOutcome(ctx, a.ID, v, true, "", now))
+	}
+	got, err := repo.Get(ctx, owner, a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, got.ConsecutiveFailures)
+	assert.Equal(t, "current", got.LastError)
+	assert.Nil(t, got.LastSuccessAt)
+	back, err := repo.Update(ctx, owner, b.ID, sampleChange(sampleURL, sampleToken))
+	require.NoError(t, err)
+	require.NoError(t, repo.RecordOutcome(ctx, back.ID, back.Version, true, "", now))
+	require.NoError(t, repo.RecordOutcome(ctx, a.ID, a.Version, false, "old", now))
+	got, err = repo.Get(ctx, owner, a.ID)
+	require.NoError(t, err)
+	assert.Zero(t, got.ConsecutiveFailures)
+	assert.NotNil(t, got.LastSuccessAt)
+	assert.Equal(t, back.Version, got.Version)
 }

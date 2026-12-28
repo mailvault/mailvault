@@ -105,6 +105,7 @@ type depositResponse struct {
 // app/api's endpointHealthRequest.
 type healthRequest struct {
 	EndpointID string `json:"endpoint_id"`
+	Version    int64  `json:"version,omitempty"`
 	OK         bool   `json:"ok"`
 	Reason     string `json:"reason"`
 }
@@ -151,7 +152,7 @@ var _ forward.Repository = (*Client)(nil)
 // package importing another would invert the dependency this package's
 // wire-contract duplication already exists to avoid).
 var _ interface {
-	RecordOutcome(ctx context.Context, endpointID string, ok bool, reason string) error
+	RecordOutcome(ctx context.Context, endpointID string, version int64, ok bool, reason string) error
 } = (*Client)(nil)
 
 // The same for gateways/depositor's Sink.
@@ -322,10 +323,10 @@ const healthBodyLimit = 4 << 10
 // ResolveRecipient's transportCause guards against; a reason may still be an
 // endpoint's own reply text, though, so it is never logged here beyond what
 // c.log.Debug's status/elapsed_ms shape already allows.
-func (c *Client) RecordOutcome(ctx context.Context, endpointID string, ok bool, reason string) error {
+func (c *Client) RecordOutcome(ctx context.Context, endpointID string, version int64, ok bool, reason string) error {
 	start := time.Now()
 
-	body, err := json.Marshal(healthRequest{EndpointID: endpointID, OK: ok, Reason: reason})
+	body, err := json.Marshal(healthRequest{EndpointID: endpointID, Version: version, OK: ok, Reason: reason})
 	if err != nil {
 		return fmt.Errorf("%w: encoding request: %w", ErrUnavailable, err)
 	}
