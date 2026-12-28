@@ -6,11 +6,23 @@ exposes — it never talks to the database.
 
 ## Installing
 
-There are no prebuilt binaries yet. With Go 1.27.5 or later, install it from
-the `main` branch:
+Download `checksums.txt` and the archive for your system from
+[v0.2.0-rc.1](https://github.com/mailvault/mailvault/releases/tag/v0.2.0-rc.1).
+Choose `mailvault` for the CLI or `mailvaultd` for the server. Both are
+available for Linux and macOS on amd64 and arm64. In a fresh directory,
+verify the download before extracting it. For example, on Linux amd64:
 
 ```bash
-go install github.com/mailvault/mailvault/cmd/mailvault@main
+sha256sum --check --ignore-missing checksums.txt
+tar -xzf mailvault_0.2.0-rc.1_linux_amd64.tar.gz
+./mailvault version
+```
+
+On macOS use `shasum -a 256 --check --ignore-missing checksums.txt`.
+With Go 1.27.5 or later you can also install the same candidate from source:
+
+```bash
+go install github.com/mailvault/mailvault/cmd/mailvault@v0.2.0-rc.1
 ```
 
 or build it in a checkout of this repository:
@@ -25,11 +37,7 @@ GOPATH)/bin`, which has to be on your `PATH`; from a checkout, put
 
 Until `v0.2.0` is released, the version has to be named:
 
-- **`@main`** is the newest commit, so the same command installs a different
-  build next week. To install one build again, on another machine or in a
-  script, name its commit instead: `@<commit>`. The twelve hex digits that
-  end the version `mailvault version` prints are the commit it was built
-  from.
+- **`@main`** follows development. Pin a tag or `@<commit>` for repeatable builds.
 - **`@latest`, or no version at all, does not work.** It selects `v0.1.0`,
   an earlier implementation published under this module path that has no
   `cmd/mailvault` and no `pkg/mailvault`, and the command fails with `does

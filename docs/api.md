@@ -242,14 +242,11 @@ It imports the standard library and nothing else, so it adds no module but
 this one to a program that uses it.
 
 ```bash
-go get github.com/mailvault/mailvault/pkg/mailvault@main
+go get github.com/mailvault/mailvault/pkg/mailvault@v0.2.0-rc.1
 ```
 
-Until `v0.2.0` is released the version has to be named, and `@main` is the
-one to name. `go get` writes the commit it found into your `go.mod`, as a
-version like `v0.0.0-20261227203426-eb5ed952f131`, so your builds repeat
-from then on; it is the command that gives a newer commit when it is run
-again later. To choose the commit, name it: `@<commit>`. With `@latest`, or
+Pin the candidate for the example below. To follow development, use
+`@main`, or name a specific revision with `@<commit>`. With `@latest`, or
 with no version, `go get` selects `v0.1.0`, an earlier implementation that
 does not have this package, and fails: see
 [Installing](cli.md#installing) in the CLI guide.

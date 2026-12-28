@@ -289,24 +289,22 @@ the release before it. A server that has already started on the bad one may
 have migrated its database: [docs/running.md](docs/running.md) says what a
 migration does and how to go back.
 
-### The first release
+### The first regular release
 
-The repository is public and has no release of this implementation yet.
-Three things in it wait for one, because each would be wrong or broken until
-then. The second and third are in files that go into the archives, so they
-change in the last commit before `v0.2.0` is tagged, with the changelog's
-section: `make release-tag-check` refuses the tag while the README still
-says "Status: pre-release". The badge follows once the release is published.
-A candidate changes none of them.
+The first candidate, `v0.2.0-rc.1`, is public. After publishing each new
+candidate, update the download links and pinned commands and run
+`make consumer-published VERSION=<tag>` against the public proxy.
+For `v0.2.0`, make changes 2 and 3 in the last commit before tagging,
+alongside the dated changelog section. `make release-tag-check` refuses
+the tag while the README still says "Status: pre-release".
 
-1. **The release badge.** With the others under the title of the README:
+1. **The release badge.** Once the regular release is public, add this to the README:
 
    ```markdown
    [![Release](https://img.shields.io/github/v/release/mailvault/mailvault)](https://github.com/mailvault/mailvault/releases/latest)
    ```
 2. **Installing without building.** Replace the "Status: pre-release" note
-   in the README, and the sentence in [docs/cli.md](docs/cli.md) that says
-   there are no prebuilt binaries, with how to get one:
+   in the README and update the archive names and links in [docs/cli.md](docs/cli.md):
 
    ```bash
    # the CLI, from a release (Linux and macOS, amd64 and arm64)
@@ -319,8 +317,8 @@ A candidate changes none of them.
 
    The server is `mailvaultd_X.Y.Z_<os>_<arch>.tar.gz` on the same page, with
    `.env.example` and the guides inside.
-3. **`@main` in the install commands.** The README, [docs/cli.md](docs/cli.md)
-   and [docs/api.md](docs/api.md) tell readers to name `@main`, because
+3. **Pinned install commands.** The README, [docs/cli.md](docs/cli.md)
+   and [docs/api.md](docs/api.md) pin the candidate because
    `@latest` is `v0.1.0`, the implementation this one replaced. That stops
    being true when `v0.2.0` is published, and not before: a candidate such
    as `v0.2.0-rc.1` is a pre-release, which `@latest` never prefers to a

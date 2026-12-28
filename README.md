@@ -17,12 +17,10 @@ managed through a small bearer-key REST API. With forwarding and webhooks
 nothing is retained. An inbox does retain mail: stored encrypted to a key
 only you hold, for a limited time (7 days by default).
 
-> **Status: pre-release.** No version of this implementation has been tagged
-> yet. The API, the CLI and the settings can still change without notice, and
-> there are no prebuilt binaries: you build from source, or install from the
-> `main` branch with Go. Say `@main`, not `@latest`: until `v0.2.0` is
-> released, `@latest` is `v0.1.0`, an earlier implementation that has none of
-> these packages. [docs/cli.md](docs/cli.md#installing) has the commands.
+> **Status: pre-release.** [Download v0.2.0-rc.1 for Linux or macOS](https://github.com/mailvault/mailvault/releases/tag/v0.2.0-rc.1)
+> (amd64 and arm64) to test the CLI and server. The API, CLI and settings
+> may still change. For [installation with Go](docs/cli.md#installing), pin
+> `@v0.2.0-rc.1`: `@latest` still selects the earlier implementation, `v0.1.0`.
 
 ## What it does
 
