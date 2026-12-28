@@ -21,6 +21,22 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version-file: go.mod }
       - run: make modules
+      # Populate dockertest's local image cache before packages start in parallel.
+      - name: Prepare PostgreSQL for integration tests
+        timeout-minutes: 5
+        run: |
+          image=postgres:16-alpine
+          if docker image inspect "$image" >/dev/null 2>&1; then
+            exit 0
+          fi
+          for delay in 10 20 40; do
+            if docker pull "$image"; then
+              exit 0
+            fi
+            echo "::warning::Failed to pull $image. Retrying in ${delay}s."
+            sleep "$delay"
+          done
+          docker pull "$image"
       - run: make test-full
       - name: Coverage summary
         if: ${{ !cancelled() && hashFiles('coverage.out') != '' }}
