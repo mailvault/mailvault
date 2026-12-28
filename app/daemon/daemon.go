@@ -751,9 +751,11 @@ func run(ctx context.Context, cfg Config, d deps) error {
 		}()
 	}
 
+	// A failed listener leaves the other server and its active requests
+	// alive. Drain them before the caller releases the database pool.
+	var serveErr error
 	select {
-	case err := <-errCh:
-		return err
+	case serveErr = <-errCh:
 	case <-ctx.Done():
 	}
 
@@ -782,10 +784,10 @@ func run(ctx context.Context, cfg Config, d deps) error {
 			slog.String("error", httpErr.Error()))
 		// http.Server.Close, unlike go-smtp's, genuinely severs live connections.
 		if closeErr := srv.Close(); closeErr != nil {
-			return errors.Join(smtpErr, fmt.Errorf("force-closing http server: %w", closeErr))
+			return errors.Join(serveErr, smtpErr, fmt.Errorf("force-closing http server: %w", closeErr))
 		}
 		httpErr = nil
 	}
 
-	return errors.Join(smtpErr, httpErr)
+	return errors.Join(serveErr, smtpErr, httpErr)
 }

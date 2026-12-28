@@ -14,6 +14,7 @@ comes to be accepted, quarantined or rejected is in
 | Code | Enhanced code(s) | When | Meaning to the sender |
 | ---- | ----------------- | ---- | ---------------------- |
 | 250  | — | `RCPT TO` accepted, or `DATA` delivered | The recipient exists (or resolves via catch-all) and the message was relayed, posted to its endpoints, stored in its inbox, or any combination of these. |
+| 421  | 4.3.2 | `MAIL FROM` during shutdown | "Server shutting down, try again later" — reconnect and retry later. |
 | 421  | 4.7.0 | Too many invalid `RCPT TO` in one connection (`maxFailedRecipients`, 20) | "Too many invalid recipients" — back off; this connection has hit its bad-recipient limit. |
 | 451  | 4.3.0 | `RCPT TO`: the address has nowhere to deliver to, or resolution failed for an unrecognised reason; `DATA`: an inbox is full, reading the message failed for a reason with no more specific code (see 552 below for the one that has one), the verification pipeline temp-failed, timed out, or returned an unrecognised action, or delivery failed transiently | "Temporary failure, try again later" — nothing here is a permanent rejection. |
 | 451  | 4.7.1 | `RCPT TO`: the recipient's domain is contested — another account has proved its TXT record and the holder's is missing ([domains.md](domains.md)) | "Domain ownership is being confirmed, try again later" — keep the message and retry; the domain's mail is delivered to nobody until the contest is settled. |

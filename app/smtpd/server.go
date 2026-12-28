@@ -16,9 +16,10 @@ import (
 
 // Server owns the inbound SMTP listener's lifecycle.
 type Server struct {
-	srv *smtp.Server
-	cfg Config
-	log *slog.Logger
+	srv     *smtp.Server
+	backend *Backend
+	cfg     Config
+	log     *slog.Logger
 }
 
 // New builds the server. It returns an error rather than degrading when the
@@ -107,7 +108,7 @@ func New(cfg Config, d Deliverer, log *slog.Logger) (*Server, error) {
 		srv.Debug = &smtpDebugWriter{log: log.With(slog.String("component", "smtp_protocol"))}
 	}
 
-	return &Server{srv: srv, cfg: cfg, log: log}, nil
+	return &Server{srv: srv, backend: backend, cfg: cfg, log: log}, nil
 }
 
 // Listen builds the listener for this Server, using the exact Config it was
@@ -156,6 +157,9 @@ func (s *Server) Serve(l net.Listener) error {
 // exiting immediately after this returns is what actually reclaims the
 // sockets in the meantime.
 func (s *Server) Shutdown(ctx context.Context) error {
+	// Existing connections can issue multiple MAIL commands. Only a
+	// transaction already admitted may use the remaining drain budget.
+	s.backend.draining.Store(true)
 	s.log.Info("stopping smtp server")
 
 	err := s.srv.Shutdown(ctx)

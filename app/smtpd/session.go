@@ -77,11 +77,17 @@ type session struct {
 // is unauthenticated by definition, and the SPF check at DATA is what gives
 // it meaning.
 //
-// The TLS check runs first, before anything else in this method or the rest
+// The TLS check runs before anything in this method or the rest
 // of the transaction touches the network or the database: MAIL FROM is the
 // first command a transaction can be refused on, so it is the earliest point
 // Config.RequireTLS can actually be enforced.
 func (s *session) Mail(from string, opts *smtp.MailOptions) error {
+	if s.backend.draining.Load() {
+		return &smtp.SMTPError{
+			Code: 421, EnhancedCode: smtp.EnhancedCode{4, 3, 2},
+			Message: "Server shutting down, try again later",
+		}
+	}
 	if s.backend.requireTLS && !s.tlsActive {
 		// Debug, not Warn: an ordinary scanner or a misconfigured client
 		// hitting a TLS-required listener is the expected shape of most

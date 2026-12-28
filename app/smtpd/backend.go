@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"sync/atomic"
 	"time"
 
 	"github.com/emersion/go-smtp"
@@ -50,6 +51,7 @@ type Verifier interface {
 // free. Both controls live in limitedListener (server.go), applied at
 // Accept, before go-smtp sees the connection at all.
 type Backend struct {
+	draining  atomic.Bool
 	deliverer Deliverer
 	verifier  Verifier
 	// identity is this deployment's authserv-id (RFC 8601 §2.2), the token

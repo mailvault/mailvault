@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/emersion/go-smtp"
 	"github.com/mailvault/mailvault/app/api"
 	"github.com/mailvault/mailvault/app/smtpd"
+	"github.com/mailvault/mailvault/domain/forward"
 	"github.com/mailvault/mailvault/internal/testpg"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -147,6 +149,118 @@ func TestRunReturnsNilWhenAnIdleHTTPConnectionIsHeldOpenAcrossShutdown(t *testin
 		assert.NoError(t, err, "run should return nil even when an idle HTTP peer forces a force-close fallback")
 	case <-time.After(5 * time.Second):
 		t.Fatal("run did not return within 5 seconds after context cancel")
+	}
+}
+
+type drainListener struct {
+	net.Listener
+	closed chan struct{}
+}
+
+func (l *drainListener) Close() error {
+	err := l.Listener.Close()
+	close(l.closed)
+	return err
+}
+
+type drainDelivery struct {
+	started chan struct{}
+	resume  chan struct{}
+}
+
+func (d drainDelivery) Resolve(_ context.Context, addr string) (forward.Route, error) {
+	return forward.Route{AddressID: "a1", Recipient: addr, Destinations: []string{"out@example.org"}}, nil
+}
+
+func (d drainDelivery) Deliver(ctx context.Context, _ []forward.Route, _ []byte, _ forward.Envelope) error {
+	close(d.started)
+	select {
+	case <-d.resume:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestRunDrainsActiveDelivery(t *testing.T) {
+	for _, failure := range []bool{false, true} {
+		name := "cancel"
+		if failure {
+			name = "http listener failed"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			h, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			defer func() { _ = h.Close() }()
+			l, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			defer func() { _ = l.Close() }()
+			ln := &drainListener{Listener: l, closed: make(chan struct{})}
+			delivery := drainDelivery{started: make(chan struct{}), resume: make(chan struct{})}
+			srv, err := smtpd.New(smtpd.Config{
+				Hostname: "mail.test", TLSMode: smtpd.TLSOff, OpTimeout: 5 * time.Second,
+				MaxMessageBytes: 1 << 20, MaxRecipients: 5,
+			}, delivery, discardLogger())
+			require.NoError(t, err)
+			done := make(chan error, 1)
+			go func() {
+				done <- run(ctx, Config{ShutdownTimeout: 5 * time.Second}, deps{
+					log: discardLogger(), httpLn: h, smtpLn: ln, smtpSrv: srv, handler: http.NotFoundHandler(),
+				})
+			}()
+			client, err := smtp.Dial(ln.Addr().String())
+			require.NoError(t, err)
+			defer func() { _ = client.Close() }()
+			client.CommandTimeout = 5 * time.Second
+			client.SubmissionTimeout = 5 * time.Second
+			require.NoError(t, client.Mail("sender@example.org", nil))
+			require.NoError(t, client.Rcpt("hi@mail.test", nil))
+			w, err := client.Data()
+			require.NoError(t, err)
+			_, err = io.WriteString(w, "Subject: drain\r\n\r\nmessage\r\n")
+			require.NoError(t, err)
+			ack := make(chan error, 1)
+			go func() { ack <- w.Close() }()
+			select {
+			case <-delivery.started:
+			case err := <-ack:
+				t.Fatalf("DATA ended before delivery: %v", err)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			if failure {
+				require.NoError(t, h.Close())
+			} else {
+				cancel()
+			}
+			select {
+			case <-ln.closed:
+			case err := <-done:
+				t.Fatalf("returned without draining SMTP: %v", err)
+			case <-time.After(3 * time.Second):
+				t.Fatal("SMTP listener still open")
+			}
+			close(delivery.resume)
+			require.NoError(t, <-ack)
+			var refusal *smtp.SMTPError
+			require.ErrorAs(t, client.Mail("sender@example.org", nil), &refusal)
+			assert.Equal(t, 421, refusal.Code)
+			assert.Equal(t, smtp.EnhancedCode{4, 3, 2}, refusal.EnhancedCode)
+			_ = client.Close()
+			select {
+			case err := <-done:
+				if failure {
+					require.ErrorIs(t, err, net.ErrClosed)
+					require.ErrorContains(t, err, "http server")
+				} else {
+					require.NoError(t, err)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("daemon did not finish draining")
+			}
+		})
 	}
 }
 
