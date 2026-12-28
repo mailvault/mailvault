@@ -4,17 +4,44 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/url"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/ory/dockertest/v3"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// startPostgresContainer boots a throwaway PostgreSQL and returns its DSN. The
-// container is purged when the test finishes.
+// Start lazily so -short and focused unit tests need no Docker. Only this
+// package's migrated databases share a server. Migration tests still own
+// their container from the first connection.
+var (
+	serverOnce     sync.Once
+	serverDSN      string
+	stopServer     func()
+	databaseNumber atomic.Uint64
+)
+
+func TestMain(m *testing.M) {
+	m.Run()
+	if stopServer != nil {
+		stopServer()
+	}
+}
+
 func startPostgresContainer(t *testing.T) string {
+	t.Helper()
+	dsn, stop := launchPostgres(t)
+	t.Cleanup(stop)
+	return dsn
+}
+
+// launchPostgres returns a fresh server and the cleanup its owner must run.
+func launchPostgres(t *testing.T) (string, func()) {
 	t.Helper()
 
 	pool, err := dockertest.NewPool("")
@@ -26,7 +53,13 @@ func startPostgresContainer(t *testing.T) string {
 		"POSTGRES_DB=mailvault_test",
 	})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = pool.Purge(res) })
+	stop := func() { _ = pool.Purge(res) }
+	ready := false
+	defer func() {
+		if !ready {
+			stop()
+		}
+	}()
 
 	dsn := fmt.Sprintf(
 		"postgres://postgres:secret@localhost:%s/mailvault_test?sslmode=disable",
@@ -42,7 +75,8 @@ func startPostgresContainer(t *testing.T) string {
 		return db.Ping()
 	}))
 
-	return dsn
+	ready = true
+	return dsn, stop
 }
 
 // startPostgres returns a migration-capable *sql.DB on a fresh container. The
@@ -58,12 +92,36 @@ func startPostgres(t *testing.T) *sql.DB {
 	return db
 }
 
+func isolatedDatabase(t *testing.T) string {
+	t.Helper()
+	serverOnce.Do(func() { serverDSN, stopServer = launchPostgres(t) })
+	require.NotEmpty(t, serverDSN, "starting the shared PostgreSQL failed")
+	admin, err := sql.Open("pgx", serverDSN)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, admin.Close()) })
+	name := fmt.Sprintf("fixture_%d", databaseNumber.Add(1))
+	_, err = admin.ExecContext(t.Context(), "CREATE DATABASE "+name)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, err := admin.ExecContext(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)")
+		assert.NoError(t, err)
+	})
+	u, err := url.Parse(serverDSN)
+	require.NoError(t, err)
+	u.Path = "/" + name
+	return u.String()
+}
+
 // startPostgresPool returns a fully migrated database as a pgxpool, which is
 // what the repository types take.
 func startPostgresPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
-	dsn := startPostgresContainer(t)
+	return migratedPool(t, isolatedDatabase(t))
+}
+
+func migratedPool(t *testing.T, dsn string) *pgxpool.Pool {
+	t.Helper()
 
 	// MigrateUp's contract requires a dedicated, short-lived *sql.DB that the
 	// caller closes; see its doc comment.
@@ -132,4 +190,13 @@ func insertInbox(t *testing.T, pool *pgxpool.Pool, userID, name, ageRecipient st
 		userID, name, ageRecipient,
 	).Scan(&id))
 	return id
+}
+
+func TestPostgresFixturesIsolateWrites(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires docker")
+	}
+	first, second := startPostgresPool(t), startPostgresPool(t)
+	insertUser(t, first, "same@example.test")
+	insertUser(t, second, "same@example.test")
 }

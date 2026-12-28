@@ -98,7 +98,7 @@ func TestInboxesRequireAnAgeRecipient(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires docker")
 	}
-	pool := startPostgresPool(t)
+	pool := migratedPool(t, startPostgresContainer(t))
 	ctx := context.Background()
 	userID := insertUser(t, pool, "owner@example.com")
 
@@ -115,7 +115,7 @@ func TestCatchAllMayHaveAnInboxButNoDestinations(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires docker")
 	}
-	pool := startPostgresPool(t)
+	pool := migratedPool(t, startPostgresContainer(t))
 	ctx := context.Background()
 	userID := insertUser(t, pool, "owner@example.com")
 	inboxID := insertInbox(t, pool, userID, "main", testAgeRecipient)
@@ -134,7 +134,7 @@ func TestDeletingAnInboxDeletesItsMailAndDetachesAddresses(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires docker")
 	}
-	pool := startPostgresPool(t)
+	pool := migratedPool(t, startPostgresContainer(t))
 	ctx := context.Background()
 	userID := insertUser(t, pool, "owner@example.com")
 	inboxID := insertInbox(t, pool, userID, "main", testAgeRecipient)
@@ -168,7 +168,7 @@ func TestInboxMessagesRejectAStoredSizeThatDisagrees(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires docker")
 	}
-	pool := startPostgresPool(t)
+	pool := migratedPool(t, startPostgresContainer(t))
 	ctx := context.Background()
 	userID := insertUser(t, pool, "owner@example.com")
 	inboxID := insertInbox(t, pool, userID, "main", testAgeRecipient)
