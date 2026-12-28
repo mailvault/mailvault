@@ -173,7 +173,7 @@ func (d drainDelivery) Resolve(_ context.Context, addr string) (forward.Route, e
 }
 
 func (d drainDelivery) Deliver(ctx context.Context, _ []forward.Route, _ []byte, _ forward.Envelope) error {
-	close(d.started)
+	d.started <- struct{}{}
 	select {
 	case <-d.resume:
 		return nil
@@ -183,12 +183,17 @@ func (d drainDelivery) Deliver(ctx context.Context, _ []forward.Route, _ []byte,
 }
 
 func TestRunDrainsActiveDelivery(t *testing.T) {
-	for _, failure := range []bool{false, true} {
-		name := "cancel"
-		if failure {
-			name = "http listener failed"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		sessions int
+		failure  bool
+	}{
+		{"cancel", 1, false},
+		{"http listener failed", 1, true},
+		{"cancel with four active sessions", 4, false},
+		{"http listener failed with four active sessions", 4, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
 			h, err := net.Listen("tcp", "127.0.0.1:0")
@@ -198,7 +203,7 @@ func TestRunDrainsActiveDelivery(t *testing.T) {
 			require.NoError(t, err)
 			defer func() { _ = l.Close() }()
 			ln := &drainListener{Listener: l, closed: make(chan struct{})}
-			delivery := drainDelivery{started: make(chan struct{}), resume: make(chan struct{})}
+			delivery := drainDelivery{started: make(chan struct{}, tc.sessions), resume: make(chan struct{})}
 			srv, err := smtpd.New(smtpd.Config{
 				Hostname: "mail.test", TLSMode: smtpd.TLSOff, OpTimeout: 5 * time.Second,
 				MaxMessageBytes: 1 << 20, MaxRecipients: 5,
@@ -210,27 +215,34 @@ func TestRunDrainsActiveDelivery(t *testing.T) {
 					log: discardLogger(), httpLn: h, smtpLn: ln, smtpSrv: srv, handler: http.NotFoundHandler(),
 				})
 			}()
-			client, err := smtp.Dial(ln.Addr().String())
-			require.NoError(t, err)
-			defer func() { _ = client.Close() }()
-			client.CommandTimeout = 5 * time.Second
-			client.SubmissionTimeout = 5 * time.Second
-			require.NoError(t, client.Mail("sender@example.org", nil))
-			require.NoError(t, client.Rcpt("hi@mail.test", nil))
-			w, err := client.Data()
-			require.NoError(t, err)
-			_, err = io.WriteString(w, "Subject: drain\r\n\r\nmessage\r\n")
-			require.NoError(t, err)
-			ack := make(chan error, 1)
-			go func() { ack <- w.Close() }()
-			select {
-			case <-delivery.started:
-			case err := <-ack:
-				t.Fatalf("DATA ended before delivery: %v", err)
-			case <-ctx.Done():
-				t.Fatal(ctx.Err())
+			clients := make([]*smtp.Client, 0, tc.sessions)
+			ack := make(chan error, tc.sessions)
+			for range tc.sessions {
+				client, err := smtp.Dial(ln.Addr().String())
+				require.NoError(t, err)
+				defer func() { _ = client.Close() }()
+				client.CommandTimeout = 5 * time.Second
+				client.SubmissionTimeout = 5 * time.Second
+				require.NoError(t, client.Mail("sender@example.org", nil))
+				require.NoError(t, client.Rcpt("hi@mail.test", nil))
+				w, err := client.Data()
+				require.NoError(t, err)
+				_, err = io.WriteString(w, "Subject: drain\r\n\r\nmessage\r\n")
+				require.NoError(t, err)
+				clients = append(clients, client)
+				go func() { ack <- w.Close() }()
 			}
-			if failure {
+			// Hold all deliveries at the same barrier before shutting down.
+			for range tc.sessions {
+				select {
+				case <-delivery.started:
+				case err := <-ack:
+					t.Fatalf("DATA ended before delivery: %v", err)
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				}
+			}
+			if tc.failure {
 				require.NoError(t, h.Close())
 			} else {
 				cancel()
@@ -243,15 +255,19 @@ func TestRunDrainsActiveDelivery(t *testing.T) {
 				t.Fatal("SMTP listener still open")
 			}
 			close(delivery.resume)
-			require.NoError(t, <-ack)
-			var refusal *smtp.SMTPError
-			require.ErrorAs(t, client.Mail("sender@example.org", nil), &refusal)
-			assert.Equal(t, 421, refusal.Code)
-			assert.Equal(t, smtp.EnhancedCode{4, 3, 2}, refusal.EnhancedCode)
-			_ = client.Close()
+			for range tc.sessions {
+				require.NoError(t, <-ack)
+			}
+			for _, client := range clients {
+				var refusal *smtp.SMTPError
+				require.ErrorAs(t, client.Mail("sender@example.org", nil), &refusal)
+				assert.Equal(t, 421, refusal.Code)
+				assert.Equal(t, smtp.EnhancedCode{4, 3, 2}, refusal.EnhancedCode)
+				_ = client.Close()
+			}
 			select {
 			case err := <-done:
-				if failure {
+				if tc.failure {
 					require.ErrorIs(t, err, net.ErrClosed)
 					require.ErrorContains(t, err, "http server")
 				} else {

@@ -447,6 +447,24 @@ shared runner. Each row is named for what it varies and reports:
 | `gc-cpu-ms/msg` | Processor time spent collecting garbage, for each message, as the Go runtime estimates it. |
 | `B/op`, `allocs/op` | Memory allocated for each message, over its whole life, not held at once. |
 
+For a short comparison before a rollout, hold the message size and number
+of senders fixed. Run the shutdown test separately so the race detector
+does not affect the timing measurements.
+
+```sh
+go test ./app/daemon -run '^$' -benchtime=30x -benchmem \
+  -bench '^BenchmarkSessions$/dest=(fast|slow)/route=(relay|webhook|inbox|all)/size=1MiB/sessions=10$'
+go test -race ./app/daemon -run '^TestRunDrainsActiveDelivery$' -count=10
+```
+
+Compare the slowest route you use with the time you allow for shutdown.
+With all three destinations, the three 200 ms delays add up within a
+single delivery. Repeat with larger messages and your own destination
+latencies before choosing a grace period. The shutdown test holds one or
+four deliveries open until the listener closes. It checks that each one
+gets its final reply and that every subsequent transaction gets 421,
+both on cancellation and on HTTP listener failure.
+
 The memory columns are of the whole process, and the benchmark's own sender
 and destinations run in it: about 25 MiB before any mail, and the same for
 a small message as for a large one.
