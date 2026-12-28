@@ -13,6 +13,8 @@ is available for testing.
 
 ### Since v0.2.0-rc.1
 
+- The daemon warns when the configured inbox message size may exceed what
+  the CLI and Go client can read.
 - The daemon drains SMTP and HTTP on listener failure as well as shutdown.
   During shutdown, an existing SMTP session can finish its current delivery.
   A new `MAIL FROM` receives `421 4.3.2` so the sender can retry later.

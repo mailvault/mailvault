@@ -409,7 +409,8 @@ All must be positive.
   body from it. If the `api` value is lower, larger messages bounce.
 - **Keep it at or below about `24000000`** (an approximate figure) if mail is read with this CLI or
   `pkg/mailvault`: the client accepts at most 32 MiB for one message response,
-  which carries the ciphertext in base64.
+  which carries the ciphertext in base64. Above 24000000 the daemon warns
+  at startup and keeps the configured limit.
 - **`INBOX_RETENTION` is a Go duration** (`168h`). `m` means minutes, not
   months, and there is no unit for days. A small value deletes existing mail at
   the first expiry run after start.

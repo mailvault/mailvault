@@ -145,6 +145,15 @@ func healthOnlyHandler() http.Handler {
 	return r
 }
 
+// inboxSizeWarning uses the conservative ciphertext budget in docs/inbox.md.
+// The 32 MiB client response also has to hold base64 expansion and metadata.
+func inboxSizeWarning(cfg Config) (string, bool) {
+	if cfg.InboxMaxMessageBytes <= 24_000_000 {
+		return "", false
+	}
+	return "INBOX_MAX_MESSAGE_BYTES exceeds 24000000. Large messages may exceed the 32 MiB response limit of the CLI and Go client. See docs/inbox.md.", true
+}
+
 // requireTLSWarning reports whether cfg leaves TLS enforcement inert, and
 // the message build should warn with when it does. It is the development
 // half of the rule Config.Validate enforces outside development: requiring
@@ -346,6 +355,9 @@ func build(ctx context.Context, cfg Config) (deps, error) {
 		return err
 	}
 
+	if msg, ok := inboxSizeWarning(cfg); ok {
+		log.Warn(msg)
+	}
 	for _, msg := range webhookWarnings(cfg) {
 		log.Warn(msg)
 	}

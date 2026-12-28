@@ -506,3 +506,13 @@ func TestSMTPConnectionCapWarning(t *testing.T) {
 	_, ok := smtpConnectionCapWarning(apiRole)
 	assert.False(t, ok)
 }
+
+func TestInboxSizeWarning(t *testing.T) {
+	for _, size := range []int64{5242880, 24_000_000, 24_000_001, 1 << 62} {
+		msg, warn := inboxSizeWarning(Config{InboxMaxMessageBytes: size})
+		assert.Equal(t, size > 24_000_000, warn)
+		if warn {
+			assert.Contains(t, msg, "INBOX_MAX_MESSAGE_BYTES")
+		}
+	}
+}
