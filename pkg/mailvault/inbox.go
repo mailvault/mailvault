@@ -2,6 +2,7 @@ package mailvault
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -115,10 +116,17 @@ func (c *Client) ListInboxMessages(ctx context.Context, inboxID string, o ListIn
 	if o.Limit != 0 {
 		q.Set("limit", strconv.Itoa(o.Limit))
 	}
+	var extra time.Duration
 	if o.Wait > 0 {
 		seconds := o.Wait / time.Second
 		if o.Wait%time.Second != 0 {
 			seconds++
+		}
+		// The server counts whole seconds. Give it the same budget here,
+		// including the last partial second, without overflowing a Duration.
+		extra = time.Duration(math.MaxInt64)
+		if seconds <= math.MaxInt64/time.Second {
+			extra = seconds * time.Second
 		}
 		q.Set("wait", strconv.FormatInt(int64(seconds), 10))
 	}
@@ -128,7 +136,7 @@ func (c *Client) ListInboxMessages(ctx context.Context, inboxID string, o ListIn
 		method:       http.MethodGet,
 		path:         inboxPath(inboxID) + "/messages",
 		query:        q,
-		extraTimeout: o.Wait,
+		extraTimeout: extra,
 	}, &out)
 	if err != nil {
 		return InboxMessagePage{}, err

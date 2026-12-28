@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -233,7 +234,7 @@ func (c *Client) do(ctx context.Context, req request, out any) error {
 	// A zero Timeout is no timeout, and adding to it would impose one.
 	if req.extraTimeout > 0 && hc.Timeout > 0 {
 		longer := *hc
-		longer.Timeout += req.extraTimeout
+		longer.Timeout += min(req.extraTimeout, math.MaxInt64-hc.Timeout)
 		hc = &longer
 	}
 	resp, err := hc.Do(httpReq)

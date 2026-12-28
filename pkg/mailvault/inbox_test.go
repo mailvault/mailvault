@@ -173,6 +173,13 @@ func TestListInboxMessages_AWaitOutlivesTheClientTimeout(t *testing.T) {
 		require.Error(t, err)
 	})
 
+	t.Run("a fraction asks the server for a whole second", func(t *testing.T) {
+		c, err := New(srv.URL, WithAPIKey("k"), WithHTTPClient(&http.Client{Timeout: 200 * time.Millisecond}))
+		require.NoError(t, err)
+		_, err = c.ListInboxMessages(ctx, "i1", ListInboxMessagesOptions{Wait: time.Millisecond})
+		require.NoError(t, err)
+	})
+
 	t.Run("no timeout stays no timeout", func(t *testing.T) {
 		c, err := New(srv.URL, WithAPIKey("k"), WithHTTPClient(&http.Client{}))
 		require.NoError(t, err)
@@ -248,4 +255,16 @@ func TestPackageImportsOnlyTheStandardLibrary(t *testing.T) {
 	out, err := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", ".").Output()
 	require.NoError(t, err)
 	assert.Equal(t, []string{"github.com/mailvault/mailvault/pkg/mailvault"}, strings.Fields(string(out)))
+}
+
+func TestInboxWaitCannotOverflowTheHTTPTimeout(t *testing.T) {
+	hc := &http.Client{Timeout: time.Second, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		_, ok := r.Context().Deadline()
+		assert.True(t, ok, "a large wait must not disable the HTTP timeout")
+		return nil, context.Canceled
+	})}
+	c, err := New("https://example.test", WithAPIKey("k"), WithHTTPClient(hc))
+	require.NoError(t, err)
+	_, err = c.ListInboxMessages(t.Context(), "i1", ListInboxMessagesOptions{Wait: 1<<63 - 1})
+	require.ErrorIs(t, err, context.Canceled)
 }

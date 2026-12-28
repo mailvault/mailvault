@@ -16,6 +16,7 @@ is available for testing.
 - The daemon drains SMTP and HTTP on listener failure as well as shutdown.
   During shutdown, an existing SMTP session can finish its current delivery.
   A new `MAIL FROM` receives `421 4.3.2` so the sender can retry later.
+- The Go client gives fractional inbox waits the full second it asks the server for.
 - The Go client accepts named fields with `CreateAddress(ctx, AddAddressInput)`
   and `ReplaceAddress(ctx, id, UpdateAddressInput, opts...)`. The positional
   `AddAddress` and `UpdateAddress` methods still work.
