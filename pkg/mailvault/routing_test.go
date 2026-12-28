@@ -119,6 +119,23 @@ func TestAddAddress_CatchAllSendsExplicitNull(t *testing.T) {
 	assert.Contains(t, got.body, `"local_part":null`)
 }
 
+func TestNamedAddressInputs(t *testing.T) {
+	c, got := routingClient(t, http.StatusCreated, addressBody)
+	_, err := c.CreateAddress(t.Context(), AddAddressInput{
+		DomainID: "d1", LocalPart: new("hi"), Destinations: []string{"you@example.org"},
+		EndpointIDs: []string{"e1"}, InboxID: "i1",
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"domain_id":"d1","local_part":"hi","destinations":["you@example.org"],"endpoint_ids":["e1"],"inbox_id":"i1"}`, got.body)
+
+	_, err = c.ReplaceAddress(t.Context(), "a1", UpdateAddressInput{
+		Destinations: []string{"other@example.org"}, EndpointIDs: []string{"e2"},
+	}, IfAddressVersion(7))
+	require.NoError(t, err)
+	assert.Equal(t, "/v1/addresses/a1", got.path)
+	assert.JSONEq(t, `{"destinations":["other@example.org"],"endpoint_ids":["e2"],"inbox_id":null,"enabled":false,"version":7}`, got.body)
+}
+
 func TestGetAddress(t *testing.T) {
 	c, got := routingClient(t, http.StatusOK, addressBody)
 

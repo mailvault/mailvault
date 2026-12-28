@@ -34,10 +34,10 @@ type updateAddressRequest struct {
 	Version int64 `json:"version,omitempty"`
 }
 
-// UpdateAddressOption adjusts one UpdateAddress call.
+// UpdateAddressOption adjusts one ReplaceAddress or UpdateAddress call.
 type UpdateAddressOption func(*updateAddressRequest)
 
-// IfAddressVersion makes an UpdateAddress conditional on the address still
+// IfAddressVersion makes an address update conditional on the address still
 // being at version, the Address.Version of the address the edit was based
 // on. If it has been edited since, the update fails with an *Error whose
 // Code is CodeConflict and nothing is written.
@@ -343,17 +343,32 @@ func optionalID(id string) *string {
 	return &id
 }
 
-// AddAddress creates an alias, or a catch-all when localPart is nil. A
-// catch-all delivers to endpoints and inboxes only, so destinations must be
-// empty for it. An empty inboxID attaches no inbox.
+// AddAddressInput describes a new alias. A nil LocalPart creates a catch-all,
+// which can deliver only to endpoints and inboxes. An empty InboxID attaches no inbox.
+type AddAddressInput struct {
+	DomainID     string
+	LocalPart    *string
+	Destinations []string
+	EndpointIDs  []string
+	InboxID      string
+}
+
+// AddAddress is the positional form of CreateAddress retained for rc.1 clients.
 func (c *Client) AddAddress(ctx context.Context, domainID string, localPart *string, destinations, endpointIDs []string, inboxID string) (Address, error) {
+	return c.CreateAddress(ctx, AddAddressInput{
+		DomainID: domainID, LocalPart: localPart, Destinations: destinations, EndpointIDs: endpointIDs, InboxID: inboxID,
+	})
+}
+
+// CreateAddress creates an alias or a catch-all on a domain.
+func (c *Client) CreateAddress(ctx context.Context, in AddAddressInput) (Address, error) {
 	var out Address
 	err := c.do(ctx, request{
 		method: http.MethodPost,
 		path:   "/v1/addresses",
 		body: addAddressRequest{
-			DomainID: domainID, LocalPart: localPart,
-			Destinations: destinations, EndpointIDs: endpointIDs, InboxID: optionalID(inboxID),
+			DomainID: in.DomainID, LocalPart: in.LocalPart,
+			Destinations: in.Destinations, EndpointIDs: in.EndpointIDs, InboxID: optionalID(in.InboxID),
 		},
 	}, &out)
 	if err != nil {
@@ -372,15 +387,27 @@ func (c *Client) GetAddress(ctx context.Context, id string) (Address, error) {
 	return out, nil
 }
 
-// UpdateAddress replaces the destination list, endpoint attachments, inbox and
-// enabled flag wholesale, so an empty inboxID detaches any inbox. The local part is not editable: changing it would silently
-// repoint an address other people already send mail to.
-//
-// Without options it replaces whatever is stored. Pass IfAddressVersion to
-// have it refused instead when the address was edited since it was read.
+// UpdateAddressInput holds the complete editable state of an address.
+// An empty InboxID detaches the inbox. Leaving Enabled false disables delivery.
+type UpdateAddressInput struct {
+	Destinations []string
+	EndpointIDs  []string
+	InboxID      string
+	Enabled      bool
+}
+
+// UpdateAddress is the positional form of ReplaceAddress retained for rc.1 clients.
 func (c *Client) UpdateAddress(ctx context.Context, id string, destinations, endpointIDs []string, inboxID string, enabled bool, opts ...UpdateAddressOption) (Address, error) {
+	return c.ReplaceAddress(ctx, id, UpdateAddressInput{
+		Destinations: destinations, EndpointIDs: endpointIDs, InboxID: inboxID, Enabled: enabled,
+	}, opts...)
+}
+
+// ReplaceAddress replaces all editable fields. Pass IfAddressVersion to
+// reject an update if the address has changed since it was read.
+func (c *Client) ReplaceAddress(ctx context.Context, id string, in UpdateAddressInput, opts ...UpdateAddressOption) (Address, error) {
 	body := updateAddressRequest{
-		Destinations: destinations, EndpointIDs: endpointIDs, InboxID: optionalID(inboxID), Enabled: enabled,
+		Destinations: in.Destinations, EndpointIDs: in.EndpointIDs, InboxID: optionalID(in.InboxID), Enabled: in.Enabled,
 	}
 	for _, opt := range opts {
 		opt(&body)

@@ -102,6 +102,20 @@ echo "the example of docs/api.md compiles against $(go list -m "$module")"
 echo "modules in its build, besides the standard library:"
 go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' . | sort -u | sed 's/^/   /'
 
+if [ "$mode" = candidate ]; then
+	# Only the checkout has this API until the next candidate ships.
+	cat > version.go <<'EOF'
+package main
+import (
+	"fmt"
+	"github.com/mailvault/mailvault/pkg/mailvault"
+)
+func main() { fmt.Print(mailvault.SDKVersion()) }
+EOF
+	actual="$(go run version.go)"
+	[ "$actual" = "$version" ] || { echo "SDK reported $actual, expected $version" >&2; exit 1; }
+fi
+
 for cmd in mailvault mailvaultd; do
 	echo "-- go install $module/cmd/$cmd@$version"
 	go install "$module/cmd/$cmd@$version"

@@ -8,7 +8,16 @@ commit in it.
 ## Unreleased
 
 This will be `v0.2.0`, the first release of this implementation, after one
-or more candidates (`v0.2.0-rc.1`).
+or more candidates. [v0.2.0-rc.1](https://github.com/mailvault/mailvault/releases/tag/v0.2.0-rc.1)
+is available for testing.
+
+### Since v0.2.0-rc.1
+
+- The Go client accepts named fields with `CreateAddress(ctx, AddAddressInput)`
+  and `ReplaceAddress(ctx, id, UpdateAddressInput, opts...)`. The positional
+  `AddAddress` and `UpdateAddress` methods still work.
+- `SDKVersion()` and the default `mailvault-go/` User-Agent use the module
+  version recorded by Go, falling back to `dev` for a local build.
 
 ### Replaces v0.1.0
 
@@ -42,7 +51,7 @@ packages: name `@main`, a commit or a candidate's tag
 
 ### Changed on main since the repository became public
 
-Nothing was tagged, so these broke only a build made from `main` in
+Before the first candidate, these changes affected builds made from `main` in
 December 2026:
 
 - **Creating an endpoint says whether to encrypt.** `POST /v1/endpoints`

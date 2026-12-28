@@ -49,7 +49,9 @@ func Example() {
 
 	// An address can be added before the domain is verified.
 	alias := "hello"
-	address, err := client.AddAddress(ctx, domain.ID, &alias, []string{"you@example.org"}, nil, "")
+	address, err := client.CreateAddress(ctx, mailvault.AddAddressInput{
+		DomainID: domain.ID, LocalPart: &alias, Destinations: []string{"you@example.org"},
+	})
 	if err != nil {
 		log.Fatal(err)
 	}

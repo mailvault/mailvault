@@ -252,7 +252,10 @@ func runAddrAdd(ctx context.Context, g *globals, arg string, f addrAddFlags) err
 			return err
 		}
 	}
-	a, err := c.AddAddress(ctx, d.ID, local, destinations, endpointIDs, inboxID)
+	a, err := c.CreateAddress(ctx, mailvault.AddAddressInput{
+		DomainID: d.ID, LocalPart: local,
+		Destinations: destinations, EndpointIDs: endpointIDs, InboxID: inboxID,
+	})
 	if err != nil {
 		return err
 	}
@@ -506,8 +509,10 @@ func runAddrSet(ctx context.Context, g *globals, arg string, f addrSetFlags) err
 	if err != nil {
 		return err
 	}
-	updated, err := c.UpdateAddress(ctx, a.ID, to.destinations, to.endpointIDs, to.inboxID, to.enabled,
-		mailvault.IfAddressVersion(a.Version))
+	updated, err := c.ReplaceAddress(ctx, a.ID, mailvault.UpdateAddressInput{
+		Destinations: to.destinations, EndpointIDs: to.endpointIDs,
+		InboxID: to.inboxID, Enabled: to.enabled,
+	}, mailvault.IfAddressVersion(a.Version))
 	if err != nil {
 		return err
 	}

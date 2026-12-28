@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -25,13 +26,38 @@ const (
 	maxResponseBytes = 1 << 20
 )
 
-// Version is this client library's version, reported in the default
-// User-Agent so an operator reading server logs can tell which client made a
-// request. "dev" is what an unstamped build of the CLI reports too.
+// Version is the fallback for unstamped builds. Use SDKVersion to read the
+// module version embedded in the running program.
 const Version = "dev"
 
-// defaultUserAgent names the client and its version.
-const defaultUserAgent = "mailvault-go/" + Version
+var defaultUserAgent = "mailvault-go/" + SDKVersion()
+
+// SDKVersion returns the MailVault module version or "dev" for a local build.
+func SDKVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return Version
+	}
+	return sdkVersion(info)
+}
+
+func sdkVersion(info *debug.BuildInfo) string {
+	const path = "github.com/mailvault/mailvault"
+	// The host application's version belongs to the SDK only when they
+	// are built from the same module.
+	for _, mod := range append([]*debug.Module{&info.Main}, info.Deps...) {
+		if mod.Path != path {
+			continue
+		}
+		if mod.Replace != nil {
+			mod = mod.Replace
+		}
+		if mod.Version != "" && mod.Version != "(devel)" {
+			return mod.Version
+		}
+	}
+	return Version
+}
 
 // Client talks to one MailVault API.
 type Client struct {

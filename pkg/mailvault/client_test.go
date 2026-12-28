@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -262,9 +263,26 @@ func TestDo_OversizedBodyIsAnError(t *testing.T) {
 // TestDefaultUserAgentCarriesTheVersion pins the default agent: it is
 // "mailvault-go/<version>", so a server log says which client called.
 func TestDefaultUserAgentCarriesTheVersion(t *testing.T) {
-	assert.Equal(t, "mailvault-go/"+Version, defaultUserAgent)
+	assert.Equal(t, "mailvault-go/"+SDKVersion(), defaultUserAgent)
 	assert.NotEmpty(t, Version)
 	assert.Contains(t, defaultUserAgent, "/")
+}
+
+func TestSDKVersion(t *testing.T) {
+	info := &debug.BuildInfo{Main: debug.Module{Path: "example.org/consumer", Version: "v9.0.0"}}
+	assert.Equal(t, "dev", sdkVersion(info))
+	dep := &debug.Module{Path: "github.com/mailvault/mailvault", Version: "v0.2.0-rc.1"}
+	info.Deps = []*debug.Module{dep}
+	assert.Equal(t, dep.Version, sdkVersion(info))
+	dep.Replace = &debug.Module{Path: "../local"}
+	assert.Equal(t, "dev", sdkVersion(info))
+	dep.Replace.Version = "v0.2.1"
+	assert.Equal(t, "v0.2.1", sdkVersion(info))
+	info.Main = debug.Module{Path: dep.Path, Version: "(devel)"}
+	info.Deps = nil
+	assert.Equal(t, "dev", sdkVersion(info))
+	info.Main.Version = "v0.2.0"
+	assert.Equal(t, "v0.2.0", sdkVersion(info))
 }
 
 func TestDo_MalformedSuccessBodyDoesNotLookLikeSuccess(t *testing.T) {
