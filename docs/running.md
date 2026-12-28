@@ -415,8 +415,13 @@ predicting another machine. To get your own:
 make bench-load                  # every row, about six minutes, up to 2 GB of memory
 make bench-load BENCHTIME=50x    # 50 messages in every row instead of 2 seconds of them
 make bench-load BENCH=BenchmarkSessionsUndeclaredSize   # senders that give no SIZE, about a minute
+make bench-load BENCH=BenchmarkWebhookMIME BENCHTIME=30x # encrypted RAW and JSON, five senders
 make bench-load-pg               # with PostgreSQL, about a minute, needs Docker
 ```
+
+`BenchmarkWebhookMIME` sends the same HTML and base64 attachment to both
+formats. Sizes include MIME encoding. Check `refused-%` and `deferred-%`
+before comparing latency: a rejected message did not complete delivery.
 
 `make bench-load` needs Go and the source, no Docker and no network: the
 server it measures is the SMTP half of `mailvaultd` as a default

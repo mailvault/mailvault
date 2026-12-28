@@ -137,6 +137,40 @@ func BenchmarkSessionsUndeclaredSize(b *testing.B) {
 	}
 }
 
+// BenchmarkWebhookMIME compares the encrypted formats with the same HTML
+// body and base64 attachment. Sizes are on the wire, before MIME decoding.
+func BenchmarkWebhookMIME(b *testing.B) {
+	addr := startLoadTarget(b, 0)
+	for _, size := range loadSizes {
+		message := loadMIMEMessage(size.bytes)
+		for _, format := range []string{"raw", "json"} {
+			rcpt := "webhook@" + loadDomain
+			if format == "json" {
+				rcpt = "webhook-json@" + loadDomain
+			}
+			b.Run("size="+size.name+"/format="+format, func(b *testing.B) {
+				runSessions(b, addr, rcpt, message, 5, true)
+			})
+		}
+	}
+}
+
+func loadMIMEMessage(size int) []byte {
+	const header = "From: sender@remote.test\r\nTo: someone@bench.test\r\nSubject: MIME load\r\n" +
+		"MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=bench\r\n\r\n" +
+		"--bench\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>See attached.</p>\r\n" +
+		"--bench\r\nContent-Type: application/octet-stream\r\n" +
+		"Content-Disposition: attachment; filename=sample.bin\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+	const end = "--bench--\r\n"
+	line := base64.StdEncoding.EncodeToString(make([]byte, 57)) + "\r\n"
+	msg := make([]byte, 0, size)
+	msg = append(msg, header...)
+	for len(msg)+len(line)+len(end) <= size {
+		msg = append(msg, line...)
+	}
+	return append(msg, end...)
+}
+
 // BenchmarkSessionsPostgres puts back the two things BenchmarkSessions
 // leaves out: the recipient is looked up in a real PostgreSQL, and what an
 // inbox stores is stored in it. The database is a throwaway PostgreSQL 16
@@ -376,10 +410,11 @@ func loadRoutes(b testing.TB, hookURL string) staticRoutes {
 	box := &forward.Inbox{ID: "inbox-1", AgeRecipient: recipient}
 
 	return staticRoutes{
-		"relay":   {Destinations: mailbox},
-		"webhook": {Endpoints: endpoints},
-		"inbox":   {Inbox: box},
-		"all":     {Destinations: mailbox, Endpoints: endpoints, Inbox: box},
+		"webhook-json": {Endpoints: []forward.Endpoint{{ID: "endpoint-2", URL: hookURL, AgeRecipient: recipient, Format: "json", Encrypt: true}}},
+		"relay":        {Destinations: mailbox},
+		"webhook":      {Endpoints: endpoints},
+		"inbox":        {Inbox: box},
+		"all":          {Destinations: mailbox, Endpoints: endpoints, Inbox: box},
 	}
 }
 
