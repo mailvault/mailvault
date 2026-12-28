@@ -14,12 +14,6 @@ import (
 	"github.com/mailvault/mailvault/domain/inbox"
 )
 
-// How many messages one listing returns, unless ?limit= says otherwise.
-const (
-	defaultMessageLimit = 20
-	maxMessageLimit     = 100
-)
-
 // InboxService is the slice of the inbox use case this API needs, declared
 // here for the same reason Accounts and Routing are.
 type InboxService interface {
@@ -169,14 +163,14 @@ func (h *handler) listMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	since, sinceOK := queryInt(query, "since", 0, 0)
-	limit, limitOK := queryInt(query, "limit", defaultMessageLimit, 1)
+	limit, limitOK := queryInt(query, "limit", inbox.DefaultMessageLimit, 1)
 	seconds, waitOK := queryInt(query, "wait", 0, 0)
 	if !sinceOK || !limitOK || !waitOK {
 		writeError(w, http.StatusBadRequest, codeValidation,
 			"since and wait must be whole numbers of 0 or more, and limit of 1 or more")
 		return
 	}
-	q := inbox.Query{Since: since, To: to, Limit: int(min(limit, maxMessageLimit))}
+	q := inbox.Query{Since: since, To: to, Limit: int(min(limit, inbox.MaxMessageLimit))}
 	// Saturate rather than overflow: the use case clamps a long wait.
 	wait := time.Duration(min(seconds, int64(math.MaxInt64/time.Second))) * time.Second
 

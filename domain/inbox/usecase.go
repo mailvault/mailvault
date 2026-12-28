@@ -14,8 +14,8 @@ import (
 
 // How many messages one listing returns.
 const (
-	defaultLimit = 20
-	maxLimit     = 100
+	DefaultMessageLimit = 20
+	MaxMessageLimit     = 100
 )
 
 // Config bounds what inboxes may hold and how they are read. The durations

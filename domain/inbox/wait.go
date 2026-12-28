@@ -24,9 +24,9 @@ func (uc *UseCase) Messages(ctx context.Context, userID, inboxID string, q Query
 		q.To = to
 	}
 	if q.Limit <= 0 {
-		q.Limit = defaultLimit
+		q.Limit = DefaultMessageLimit
 	}
-	q.Limit = min(q.Limit, maxLimit)
+	q.Limit = min(q.Limit, MaxMessageLimit)
 
 	msgs, err = uc.repo.ListMessages(ctx, userID, inboxID, q)
 	if wait = min(wait, uc.cfg.MaxWait); err == nil && len(msgs) == 0 && wait > 0 {

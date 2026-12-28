@@ -270,6 +270,9 @@ func TestInboxMessages_ParsesTheQuery(t *testing.T) {
 	assert.Equal(t, inbox.Query{Since: 41, To: "a@x.test", Limit: 5}, svc.query)
 	assert.Equal(t, 12*time.Second, svc.wait)
 
+	get("?limit=100")
+	assert.Equal(t, 100, svc.query.Limit)
+
 	get("?limit=500")
 	assert.Equal(t, 100, svc.query.Limit)
 
