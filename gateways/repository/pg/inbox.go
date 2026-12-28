@@ -226,40 +226,37 @@ func (r *InboxRepository) Deposit(ctx context.Context, d inbox.Deposit, lim inbo
 	return true, nil
 }
 
-const (
-	ownsInboxSQL    = `SELECT EXISTS(SELECT 1 FROM inboxes WHERE user_id = $1 AND id = $2)`
-	listMessagesSQL = `
+// One snapshot distinguishes a missing inbox (no rows) from an owned
+// inbox with no matches (one row with NULL message columns).
+const listMessagesSQL = `
 SELECT m.inbox_id::text, m.seq, m.recipient, m.received_at, m.size_bytes
-FROM inbox_messages m
-JOIN inboxes i ON i.id = m.inbox_id
-WHERE i.user_id = $1 AND m.inbox_id = $2 AND m.seq > $3 AND ($4 = '' OR m.recipient = $4)
-ORDER BY m.seq
-LIMIT $5`
-)
+FROM inboxes i
+LEFT JOIN LATERAL (
+    SELECT inbox_id, seq, recipient, received_at, size_bytes
+    FROM inbox_messages
+    WHERE inbox_id = i.id AND seq > $3 AND ($4 = '' OR recipient = $4)
+    ORDER BY seq
+    LIMIT $5
+) m ON true
+WHERE i.user_id = $1 AND i.id = $2
+ORDER BY m.seq`
 
 // ListMessages returns the messages q selects, without their ciphertext. An
 // inbox userID does not own is ErrNotFound rather than an empty list.
 func (r *InboxRepository) ListMessages(ctx context.Context, userID, inboxID string, q inbox.Query) ([]inbox.Message, error) {
-	var owned bool
-	err := r.pool.QueryRow(ctx, ownsInboxSQL, userID, inboxID).Scan(&owned)
-	switch {
-	case isUnreadableID(err):
-		return nil, inbox.ErrNotFound
-	case err != nil:
-		return nil, fmt.Errorf("checking inbox ownership: %w", err)
-	}
-	if !owned {
-		return nil, inbox.ErrNotFound
-	}
-
 	rows, err := r.pool.Query(ctx, listMessagesSQL, userID, inboxID, q.Since, q.To, q.Limit)
 	if err != nil {
-		return nil, fmt.Errorf("listing messages: %w", err)
+		return nil, listMessagesError(err)
 	}
 	defer rows.Close()
 
 	var out []inbox.Message
+	owned := false
 	for rows.Next() {
+		owned = true
+		if rows.RawValues()[0] == nil {
+			continue
+		}
 		var m inbox.Message
 		if err := rows.Scan(&m.InboxID, &m.Seq, &m.Recipient, &m.ReceivedAt, &m.Size); err != nil {
 			return nil, fmt.Errorf("scanning message: %w", err)
@@ -267,9 +264,19 @@ func (r *InboxRepository) ListMessages(ctx context.Context, userID, inboxID stri
 		out = append(out, m)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("listing messages: %w", err)
+		return nil, listMessagesError(err)
+	}
+	if !owned {
+		return nil, inbox.ErrNotFound
 	}
 	return out, nil
+}
+
+func listMessagesError(err error) error {
+	if isUnreadableID(err) {
+		return inbox.ErrNotFound
+	}
+	return fmt.Errorf("listing messages: %w", err)
 }
 
 const getMessageSQL = `

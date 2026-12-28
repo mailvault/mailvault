@@ -414,7 +414,9 @@ func TestInboxMessages_ListCarriesNoCiphertextAndFiltersByRecipient(t *testing.T
 		mustDeposit(t, repo, d)
 	}
 
+	before := pool.Stat().AcquireCount()
 	all, err := repo.ListMessages(ctx, owner, id, inbox.Query{Limit: 10})
+	assert.Equal(t, int64(1), pool.Stat().AcquireCount()-before)
 	require.NoError(t, err)
 	require.Len(t, all, 3)
 	for i, m := range all {
