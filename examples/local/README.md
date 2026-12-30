@@ -10,7 +10,7 @@ send it a message and watch the message arrive without touching public DNS:
 | `dns` | the internet's DNS: it knows the record that verifies `example.test` and says every other name does not exist | `127.0.0.1:5354` |
 | `mailbox` | the mailbox you forward to ([Mailpit](https://mailpit.axllent.org)); it shows what it receives in a web page and sends nothing on | SMTP on `127.0.0.1:1025`, the page at <http://127.0.0.1:8025> |
 
-You need Docker with Compose, Go, and `curl`. Run every command from the
+You need Docker with Compose, Go, `jq` and `curl`. Run every command from the
 repository root.
 
 To watch all of it happen before doing it by hand, run the script that does
@@ -21,6 +21,8 @@ moves to the next free port where a default is taken:
 ```bash
 examples/local/demo.sh
 ```
+
+The demo also [checks a sign-in notification](../agent-login/README.md) using a temporary inbox.
 
 `DEMO_PAUSE=2 examples/local/demo.sh` waits two seconds before each step,
 which is the pace for recording it, with `asciinema rec -c` for one.

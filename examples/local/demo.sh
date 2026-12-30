@@ -2,7 +2,7 @@
 # The walkthrough of README.md in this directory, run from start to finish
 # without a keystroke: start the containers and a server, register, verify
 # example.test against the local DNS, forward one message to the mailbox,
-# keep another in an encrypted inbox, show both, and remove everything.
+# read an inbox, check a sign-in fixture, and remove everything.
 #
 #   examples/local/demo.sh
 #
@@ -12,7 +12,7 @@
 # the next free one. The API key the server issues is stored in that
 # directory and never printed.
 #
-# Needs Docker with Compose and curl, and Go unless the executables are
+# Needs Docker with Compose, jq and curl, and Go unless the executables are
 # already built. From a release archive it uses the ones unpacked there.
 # It exits non-zero, having removed everything, if any step fails.
 set -euo pipefail
@@ -176,5 +176,8 @@ run mailvault addr add @example.test --inbox notes
 since=$(mailvault inbox cursor notes)
 send otp@example.test
 run mailvault inbox wait notes --to otp@example.test --since "$since" --wait 30s
+
+step "Check a local sign-in notification and return only the result"
+bash examples/agent-login/check.sh "$BIN/mailvault" "$smtp_port"
 
 step "Done. Removing the server, the containers and the temporary directory"
