@@ -66,10 +66,11 @@ var (
 // everywhere else in this codebase.
 func dnsResolver(addr string) *net.Resolver {
 	if addr == "" {
-		return &net.Resolver{}
+		return &net.Resolver{StrictErrors: true}
 	}
 	return &net.Resolver{
-		PreferGo: true,
+		StrictErrors: true,
+		PreferGo:     true,
 		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, network, addr)
@@ -819,7 +820,7 @@ func (ln shutdownListener) Close() error { return ln.closeOnce() }
 // stops. DialContext alone stops watching ctx once the socket is connected.
 // Keep the resolver's chosen server unless the operator supplied one.
 func routingResolver(addr string) *net.Resolver {
-	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, server string) (net.Conn, error) {
+	return &net.Resolver{StrictErrors: true, PreferGo: true, Dial: func(ctx context.Context, network, server string) (net.Conn, error) {
 		if addr != "" {
 			server = addr
 		}

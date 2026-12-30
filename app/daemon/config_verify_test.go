@@ -417,3 +417,12 @@ func withInboxDefaults(cfg Config) Config {
 	cfg.DomainContestWindow = 72 * time.Hour
 	return cfg
 }
+
+// A search suffix returning NXDOMAIN must never turn a temporary failure
+// on the original name into evidence that its TXT record is missing.
+func TestResolversStopSearchOnTemporaryFailure(t *testing.T) {
+	for _, addr := range []string{"", "127.0.0.1:5353"} {
+		assert.True(t, dnsResolver(addr).StrictErrors, "verification resolver %q", addr)
+		assert.True(t, routingResolver(addr).StrictErrors, "routing resolver %q", addr)
+	}
+}
