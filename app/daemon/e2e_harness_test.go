@@ -218,7 +218,7 @@ func startDaemonSMTPWithVerifier(t *testing.T, pool *pgxpool.Pool, relay forward
 	t.Helper()
 
 	logs = &syncBuffer{}
-	log := slog.New(slog.NewTextHandler(logs, nil))
+	log := capturedLogger(logs)
 	uc := forward.New(pg.NewForwardRepository(pool), relay, nil, nil, forward.Config{
 		BounceAddress: "bounces@mail.test",
 		Hostname:      "mail.test",
@@ -278,6 +278,13 @@ func sendMessage(t *testing.T, addr, to, body string) error {
 		return err
 	}
 	return w.Close()
+}
+
+// capturedLogger writes every record, debug included, to a buffer that a
+// test scans for message content. A nil HandlerOptions stops at info, so a
+// debug line carrying an address or a subject would pass the scan unseen.
+func capturedLogger(logs *syncBuffer) *slog.Logger {
+	return slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 }
 
 // syncBuffer is a bytes.Buffer safe for concurrent writes: the SMTP server

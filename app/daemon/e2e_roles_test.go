@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -54,7 +53,7 @@ func TestEndToEndSplitRoles(t *testing.T) {
 	pool, _ := testpg.Start(t)
 
 	apiLogs := &syncBuffer{}
-	apiLog := slog.New(slog.NewTextHandler(apiLogs, nil))
+	apiLog := capturedLogger(apiLogs)
 
 	accounts := account.New(pg.NewAccountRepository(pool), apiLog)
 	routes := routing.New(pg.NewRoutingRepository(pool), &net.Resolver{}, apiLog)
@@ -76,7 +75,7 @@ func TestEndToEndSplitRoles(t *testing.T) {
 	// captured into a second buffer, smtpLogs. ---
 
 	smtpLogs := &syncBuffer{}
-	smtpLog := slog.New(slog.NewTextHandler(smtpLogs, nil))
+	smtpLog := capturedLogger(smtpLogs)
 
 	resolver, err := resolverapi.New(resolverapi.Config{
 		BaseURL: ts.URL,
