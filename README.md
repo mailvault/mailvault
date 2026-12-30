@@ -230,9 +230,9 @@ version in `go.mod`.
 
 ## Roadmap
 
-An MCP server for reading inboxes is next. SRS, DKIM signing of forwarded
-mail, direct-to-MX delivery, and scoped API keys are deferred.
-[CHANGELOG.md](CHANGELOG.md) records what has changed.
+Scoped keys come first, followed by read-only agent access and temporary
+inboxes. See the [roadmap](docs/roadmap.md) for the proposed order and
+the [changelog](CHANGELOG.md) for shipped changes.
 
 ## Contributing
 
