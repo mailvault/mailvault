@@ -3,6 +3,8 @@
 Thank you for wanting to improve MailVault. This page is what you need to
 build it, test it and send a change.
 
+Read the [code of conduct](CODE_OF_CONDUCT.md) and [how decisions are made](GOVERNANCE.md).
+
 ## Reporting a vulnerability
 
 Do not report a suspected vulnerability in an issue or a pull request: both
