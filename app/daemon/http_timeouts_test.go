@@ -78,7 +78,7 @@ func requireClosedByServer(t *testing.T, conn net.Conn, br *bufio.Reader, why st
 // long as it likes unless the server ends it.
 func TestRun_ClosesAKeepAliveConnectionLeftIdle(t *testing.T) {
 	addr := runHTTP(t, Config{HTTPReadTimeout: time.Minute, HTTPIdleTimeout: 200 * time.Millisecond},
-		http.HandlerFunc(healthz))
+		healthOnlyHandler())
 
 	conn, br := dialHTTP(t, addr)
 	_, err := fmt.Fprint(conn, "GET /healthz HTTP/1.1\r\nHost: mailvault.test\r\n\r\n")

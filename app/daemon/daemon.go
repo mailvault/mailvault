@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/guilhermebr/gox/pkg/health"
 	goxlog "github.com/guilhermebr/gox/pkg/log"
 	"github.com/guilhermebr/gox/postgres/pgpool"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -74,16 +75,6 @@ func dnsResolver(addr string) *net.Resolver {
 	}
 }
 
-// healthz is the operational endpoint every role serves, whatever else it
-// does or does not mount. It is a plain function so newRouter and
-// healthOnlyHandler answer it identically — a probe must not be able to tell
-// the two roles apart.
-func healthz(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(`{"status":"ok"}`))
-}
-
 // newRouter builds the daemon's HTTP handler for the roles that serve the
 // API: the operational /healthz endpoint the daemon itself owns, plus the
 // management REST API mounted at root.
@@ -145,11 +136,13 @@ func healthOnlyHandler() http.Handler {
 
 // Dispatch exact operational paths before the API can apply its JSON errors.
 func operationalHandler(policy http.HandlerFunc, fallback http.Handler) http.Handler {
+	// Liveness stays independent of database and relay availability on every role.
+	live := health.NewRegistry().LivenessSummaryHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var serve http.HandlerFunc
 		switch r.URL.EscapedPath() {
 		case "/healthz":
-			serve = healthz
+			serve = live.ServeHTTP
 		case mtaSTSPath:
 			serve = policy
 		}
