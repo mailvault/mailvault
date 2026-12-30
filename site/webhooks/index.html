@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webhooks · MailVault</title>
+<link rel="canonical" href="https://mailvault.sh/webhooks/">
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/mail.css">
+</head>
+<body id="top">
+<header><a class="brand" href="/"><img width="36" height="36" src="/mark.svg" alt="">MailVault</a>
+<nav aria-label="Main"><a href="/inboxes/">Inboxes</a><a href="/forwarding/">Forwarding</a><a href="/webhooks/">Webhooks</a><a href="https://github.com/mailvault/mailvault/tree/main/docs">Docs</a><a class="git" href="https://github.com/mailvault/mailvault">GitHub ↗</a></nav></header>
+<main class="guide">
+<a href="/" class="label">← MailVault / Webhooks</a>
+<h1>Mail delivered over HTTPS.</h1>
+<p class="lead" id="how">Receive a signed request for each delivery. Use an age public key to encrypt the payload to your application.</p>
+<h2 id="quickstart">Connect a receiver</h2>
+<p>Start with a verified domain and a server configured for webhook signing. Set AGE_RECIPIENT to your public key. Your HTTPS handler must answer the verification challenge before it can receive mail.</p>
+<pre>mailvault endpoint add prod --url https://hooks.example.com/mail \
+  --key "$AGE_RECIPIENT"
+mailvault endpoint verify prod
+mailvault addr add events@example.com --endpoint prod</pre>
+<h2 id="reference">Handle the request</h2>
+<p id="headers">Read the original body and <code>X-MailVault-Signature</code>. <span id="verify">Check the timestamp and verify the Ed25519 signature before decoding anything.</span></p>
+<p id="decrypt">Decrypt with the recipient's private key. <span id="payload">Choose raw mail for a MIME parser or JSON for structured fields.</span></p>
+<p id="duplicates">Use <code>X-MailVault-Idempotency-Key</code> to deduplicate deliveries. The delivery UUID changes between attempts.</p>
+<p id="status">Return 2xx after accepting a message. A 410 permanently retires the destination for that delivery. Other failures cause an SMTP retry.</p>
+<p id="retention">Webhook delivery alone does not retain a message body on MailVault. Your receiver controls what it stores.</p>
+<p id="catch-alls">To process unassigned addresses, attach a verified endpoint to a catch-all. Use a dedicated test domain while developing.</p>
+<p id="checklist"><a href="https://github.com/mailvault/mailvault/blob/main/docs/webhooks.md">Verification examples, challenge format and checklist →</a></p>
+<a href="https://github.com/mailvault/mailvault/blob/main/docs/webhooks.md">Full guide on GitHub ↗</a>
+</main>
+<footer id="roadmap"><strong>MailVault · MIT</strong><a href="https://pkg.go.dev/github.com/mailvault/mailvault/pkg/mailvault">Go SDK</a><a href="https://github.com/mailvault/mailvault/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/mailvault/mailvault/blob/main/CONTRIBUTING.md">Contribute</a><a href="https://github.com/mailvault/mailvault/security">Security</a></footer>
+</body>
+</html>
