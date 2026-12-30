@@ -355,3 +355,51 @@ func TestRunPropagatesADatabasePingFailure(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorContains(t, err, "database")
 }
+
+// Shutdown can win the race with either Serve registering its listener.
+func TestRunCanceledBeforeStartupReleasesBothListeners(t *testing.T) {
+	listen := func() *drainListener {
+		t.Helper()
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		return &drainListener{Listener: ln, closed: make(chan struct{})}
+	}
+	h, s := listen(), listen()
+	srv, err := smtpd.New(smtpd.Config{Hostname: "mail.test", TLSMode: smtpd.TLSOff,
+		MaxMessageBytes: 1 << 20, MaxRecipients: 5, ReadTimeout: time.Second, WriteTimeout: time.Second, OpTimeout: time.Second}, stubDeliverer{}, discardLogger())
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.NoError(t, run(ctx, Config{ShutdownTimeout: time.Second}, deps{
+		log: discardLogger(), httpLn: h, smtpLn: s, smtpSrv: srv, handler: http.NotFoundHandler(),
+	}))
+	for _, ln := range []*drainListener{h, s} {
+		select {
+		case <-ln.closed:
+		default:
+			t.Errorf("listener %s still open after shutdown", ln.Addr())
+		}
+	}
+}
+
+func TestRoutingResolverCancelsPendingTXTRead(t *testing.T) {
+	dns, err := net.ListenPacket("udp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { _ = dns.Close() }()
+	resolver := routingResolver(dns.LocalAddr().String())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := resolver.LookupTXT(ctx, "example.test."); done <- err }()
+	// Wait until the resolver is waiting for a reply that never comes.
+	require.NoError(t, dns.SetReadDeadline(time.Now().Add(2*time.Second)))
+	_, _, err = dns.ReadFrom(make([]byte, 512))
+	require.NoError(t, err)
+	cancel()
+	select {
+	case err := <-done:
+		require.Error(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("TXT read outlived cancellation")
+	}
+}

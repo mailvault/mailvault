@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/guilhermebr/gox/pkg/health"
+	"github.com/guilhermebr/gox/pkg/lifecycle"
 	goxlog "github.com/guilhermebr/gox/pkg/log"
 	"github.com/guilhermebr/gox/postgres/pgpool"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -607,7 +609,7 @@ func buildStore(ctx context.Context, cfg Config, validateRecipient func(string) 
 		pool:     pool,
 		forward:  pg.NewForwardRepository(pool),
 		accounts: account.New(pg.NewAccountRepository(pool), log),
-		routes: routing.New(pg.NewRoutingRepository(pool), dnsResolver(cfg.VerifyDNSResolver), log,
+		routes: routing.New(pg.NewRoutingRepository(pool), routingResolver(cfg.VerifyDNSResolver), log,
 			routing.WithRecheckInterval(cfg.DomainRecheckInterval),
 			routing.WithContestWindow(cfg.DomainContestWindow)),
 		endpointRepo: pg.NewEndpointRepository(pool),
@@ -701,80 +703,83 @@ func run(ctx context.Context, cfg Config, d deps) error {
 		IdleTimeout:       cfg.HTTPIdleTimeout,
 	}
 
+	manager := lifecycle.NewManager(lifecycle.WithLogger(d.log), lifecycle.WithStopTimeout(cfg.ShutdownTimeout))
+	// The manager cancels worker contexts together, then drains servers in
+	// reverse order with a fresh deadline for each. Run joins them before
+	// the caller closes the database pool.
+	const (
+		workers = iota
+		httpStage
+		smtpStage
+	)
 	if d.inboxes != nil {
-		// Its own context, so that the job also stops when a server fails and
-		// run returns with ctx still live.
-		expiryCtx, stopExpiry := context.WithCancel(ctx)
-		defer stopExpiry()
-		go d.inboxes.RunExpiry(expiryCtx, inboxExpiryInterval)
-
-		// A held listing may outlast SHUTDOWN_TIMEOUT. Releasing them as the
-		// server starts to drain answers them instead of cutting them off.
 		srv.RegisterOnShutdown(d.inboxes.Shutdown)
+		manager.Add(workers, task{name: "inbox expiry", run: func(ctx context.Context) error {
+			d.inboxes.RunExpiry(ctx, inboxExpiryInterval)
+			return nil
+		}})
 	}
-
 	if d.routes != nil {
-		recheckCtx, stopRecheck := context.WithCancel(ctx)
-		defer stopRecheck()
-		go d.routes.RunRecheck(recheckCtx, cfg.domainRecheckEvery())
+		manager.Add(workers, task{name: "domain recheck", run: func(ctx context.Context) error {
+			d.routes.RunRecheck(ctx, cfg.domainRecheckEvery())
+			return nil
+		}})
 	}
-
-	errCh := make(chan error, 2)
-
-	go func() {
+	manager.Add(httpStage, task{name: "http server", run: func(context.Context) error {
 		d.log.Info("http server listening", slog.String("addr", d.httpLn.Addr().String()))
-		if err := srv.Serve(d.httpLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- fmt.Errorf("http server: %w", err)
+		err := srv.Serve(d.httpLn)
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
 		}
-	}()
-
+		return err
+	}, stop: func(ctx context.Context) error {
+		err := srv.Shutdown(ctx)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+		d.log.Warn("http graceful shutdown timed out, closing connections", slog.String("error", err.Error()))
+		if err := srv.Close(); err != nil {
+			return fmt.Errorf("force-closing http server: %w", err)
+		}
+		return nil
+	}})
 	if d.smtpSrv != nil && d.smtpLn != nil {
-		go func() {
-			if err := d.smtpSrv.Serve(d.smtpLn); err != nil {
-				errCh <- fmt.Errorf("smtp server: %w", err)
+		ln := shutdownListener{Listener: d.smtpLn, closeOnce: sync.OnceValue(d.smtpLn.Close)}
+		manager.Add(smtpStage, task{name: "smtp server", run: func(context.Context) error {
+			return d.smtpSrv.Serve(ln)
+		}, stop: func(ctx context.Context) error {
+			err := d.smtpSrv.Shutdown(ctx)
+			// Shutdown may precede Serve registering its pre-bound listener.
+			if closeErr := ln.Close(); closeErr != nil && !errors.Is(closeErr, net.ErrClosed) {
+				return errors.Join(err, closeErr)
 			}
-		}()
+			return err
+		}})
 	}
-
-	// A failed listener leaves the other server and its active requests
-	// alive. Drain them before the caller releases the database pool.
-	var serveErr error
-	select {
-	case serveErr = <-errCh:
-	case <-ctx.Done():
+	if err := manager.Start(ctx); err != nil {
+		return err
 	}
-
+	err := manager.Wait(ctx)
 	d.log.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
-	defer cancel()
+	return errors.Join(err, manager.Stop(context.WithoutCancel(ctx)))
+}
 
-	// SMTP first: it holds long-lived sessions that may still be writing to the
-	// database, so draining it before anything else keeps a message mid-delivery
-	// from being cut off. The api role has none to drain.
-	var smtpErr error
-	if d.smtpSrv != nil {
-		smtpErr = d.smtpSrv.Shutdown(shutdownCtx)
+// task adapts work that build has already initialized. Workers exit on
+// context cancellation. Servers also need an explicit graceful shutdown.
+type task struct {
+	name string
+	run  func(context.Context) error
+	stop func(context.Context) error
+}
+
+func (t task) Name() string                  { return t.name }
+func (t task) Start(context.Context) error   { return nil }
+func (t task) Run(ctx context.Context) error { return t.run(ctx) }
+func (t task) Stop(ctx context.Context) error {
+	if t.stop != nil {
+		return t.stop(ctx)
 	}
-
-	// A fresh budget: the SMTP drain above may have consumed all of the shared
-	// one, and handing http.Server an already-expired context makes it return
-	// DeadlineExceeded for something as ordinary as a health probe connecting
-	// as we shut down.
-	httpCtx, httpCancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
-	defer httpCancel()
-
-	httpErr := srv.Shutdown(httpCtx)
-	if errors.Is(httpErr, context.DeadlineExceeded) {
-		d.log.Warn("http graceful shutdown timed out, closing connections",
-			slog.String("error", httpErr.Error()))
-		// http.Server.Close, unlike go-smtp's, genuinely severs live connections.
-		if closeErr := srv.Close(); closeErr != nil {
-			return errors.Join(serveErr, smtpErr, fmt.Errorf("force-closing http server: %w", closeErr))
-		}
-		httpErr = nil
-	}
-
-	return errors.Join(serveErr, smtpErr, httpErr)
+	return nil
 }
 
 // logger keeps the existing fallback for unrecognized levels and formats.
@@ -800,4 +805,30 @@ func (cfg Config) logger() (*slog.Logger, error) {
 		}
 	}
 	return goxlog.New(goxlog.Config{Level: level, Format: format}, goxlog.WithWriter(out))
+}
+
+// shutdownListener lets either the server or its owner release the socket first.
+type shutdownListener struct {
+	net.Listener
+	closeOnce func() error
+}
+
+func (ln shutdownListener) Close() error { return ln.closeOnce() }
+
+// routingResolver must interrupt a pending TXT read when the recheck worker
+// stops. DialContext alone stops watching ctx once the socket is connected.
+// Keep the resolver's chosen server unless the operator supplied one.
+func routingResolver(addr string) *net.Resolver {
+	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, server string) (net.Conn, error) {
+		if addr != "" {
+			server = addr
+		}
+		var d net.Dialer
+		conn, err := d.DialContext(ctx, network, server)
+		if err != nil {
+			return nil, err
+		}
+		context.AfterFunc(ctx, func() { _ = conn.Close() })
+		return conn, nil
+	}}
 }
