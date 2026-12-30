@@ -58,6 +58,7 @@ archives:
       - SECURITY.md
       - .env.example
       - docs/*.md
+      - docs/assets/*.png
       # `*.*` and not `*`: goreleaser takes a directory a pattern matches
       # with everything under it, so `examples/local/*` took dns/ as well,
       # and the next line then added its file a second time.

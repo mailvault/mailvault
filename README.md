@@ -1,6 +1,15 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mailvault-white.png">
+    <img src="docs/assets/mailvault.png" width="176" alt="MailVault">
+  </picture>
+</p>
+
 # MailVault
 
-[![CI](https://github.com/mailvault/mailvault/actions/workflows/ci.yml/badge.svg)](https://github.com/mailvault/mailvault/actions/workflows/ci.yml)
+[![CI](https://github.com/mailvault/mailvault/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mailvault/mailvault/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mailvault/mailvault?include_prereleases&label=release)](https://github.com/mailvault/mailvault/releases)
+[![Go version](https://img.shields.io/github/go-mod/go-version/mailvault/mailvault)](https://github.com/mailvault/mailvault/blob/main/go.mod)
 [![Go Reference](https://pkg.go.dev/badge/github.com/mailvault/mailvault/pkg/mailvault.svg)](https://pkg.go.dev/github.com/mailvault/mailvault/pkg/mailvault)
 [![License](https://img.shields.io/github/license/mailvault/mailvault)](LICENSE)
 
