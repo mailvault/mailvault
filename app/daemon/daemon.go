@@ -11,8 +11,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/guilhermebr/gox/logger"
+	"github.com/guilhermebr/gox/postgres/pgpool"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/mailvault/mailvault/app/api"
 	"github.com/mailvault/mailvault/app/smtpd"
 	"github.com/mailvault/mailvault/domain/account"
@@ -567,21 +567,9 @@ type store struct {
 // buildStore connects to the database, applies the schema when asked to, and
 // builds what sits on it. When it fails it leaves no pool open.
 func buildStore(ctx context.Context, cfg Config, validateRecipient func(string) error, log *slog.Logger) (*store, error) {
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := pgpool.Open(ctx, cfg.DatabaseURL, pgpool.WithPingTimeout(5*time.Second))
 	if err != nil {
 		return nil, fmt.Errorf("connecting to database: %w", err)
-	}
-
-	// pgxpool.New only parses the DSN; it dials lazily. Without this ping, a
-	// typo'd host or wrong credentials produce a process that binds both
-	// ports, reports healthy, and then tempfails every inbound message — the
-	// same "runs but silently refuses all mail" failure that Config.Validate
-	// exists to catch for SMTP_RATE_BURST, just reachable a different way.
-	pingCtx, pingCancel := context.WithTimeout(ctx, 5*time.Second)
-	defer pingCancel()
-	if err := pool.Ping(pingCtx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("pinging database: %w", err)
 	}
 
 	// Applied here, after the ping proves the database is reachable and
@@ -590,9 +578,9 @@ func buildStore(ctx context.Context, cfg Config, validateRecipient func(string) 
 	// healthy. Nothing else in this repo applies migrations, so the README's
 	// "build it and run it" is only true because of these lines.
 	if cfg.DatabaseMigrate {
-		if err := migrate(cfg.DatabaseURL); err != nil {
+		if err := pg.ApplyMigrations(ctx, cfg.DatabaseURL); err != nil {
 			pool.Close()
-			return nil, err
+			return nil, fmt.Errorf("applying migrations: %w", err)
 		}
 		log.Info("database schema applied")
 	}
@@ -683,36 +671,6 @@ func buildMail(cfg Config, resolver forward.Repository, delivery forward.Poster,
 		return mail{}, err
 	}
 	return m, nil
-}
-
-// migrate applies the embedded migrations over a connection of its own.
-//
-// pg.MigrateUp's contract requires a dedicated, short-lived *sql.DB the
-// caller closes — golang-migrate holds one connection out of the pool for
-// advisory locking for the life of the *sql.DB, which on the shared
-// application pool would leak a connection per call (see MigrateUp's doc
-// comment, and the rolling-deploy connection exhaustion it records). So this
-// opens its own, caps it at one connection since migrations are serial
-// anyway, and closes it before returning.
-//
-// The URL is read as the pool reads it, and the connection opened from the
-// part of it that describes a connection. DATABASE_URL is where the pool is
-// sized (pool_max_conns), and a connection opened from the URL itself hands
-// every parameter it does not know to PostgreSQL as a setting, which
-// refuses pool_max_conns and stops startup.
-func migrate(dsn string) error {
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		return fmt.Errorf("opening migration connection: %w", err)
-	}
-	db := stdlib.OpenDB(*cfg.ConnConfig)
-	db.SetMaxOpenConns(1)
-	defer func() { _ = db.Close() }()
-
-	if err := pg.MigrateUp(db); err != nil {
-		return fmt.Errorf("applying migrations: %w", err)
-	}
-	return nil
 }
 
 // run serves whichever listeners build created, until ctx is cancelled or

@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/guilhermebr/gox/postgres/pgpool"
 	"github.com/mailvault/mailvault/domain/account"
 	"github.com/mailvault/mailvault/gateways/repository/pg"
 )
@@ -52,17 +52,11 @@ func IssueKey(ctx context.Context, cfg Config, args []string, stdout, stderr io.
 		return fmt.Errorf("ROLE=%s holds no database: run this where the api role runs", cfg.role())
 	}
 
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := pgpool.Open(ctx, cfg.DatabaseURL, pgpool.WithPingTimeout(5*time.Second))
 	if err != nil {
 		return fmt.Errorf("connecting to database: %w", err)
 	}
 	defer pool.Close()
-	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if err := pool.Ping(pingCtx); err != nil {
-		return fmt.Errorf("pinging database: %w", err)
-	}
-
 	// From here on a key may exist that only this process can show. A
 	// write to a pipe nobody reads would end it with SIGPIPE before it
 	// could say so; ignored, the write fails with an error instead and the

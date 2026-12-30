@@ -2,6 +2,7 @@
 package pg
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	migratepg "github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
+	"github.com/guilhermebr/gox/postgres/pgmigrate"
 )
 
 //go:embed all:migrations
@@ -76,4 +78,9 @@ func MigrateDown(db *sql.DB) error {
 		return fmt.Errorf("running migrations down: %w", err)
 	}
 	return nil
+}
+
+// ApplyMigrations runs the embedded schema on a dedicated connection before startup.
+func ApplyMigrations(ctx context.Context, dsn string) error {
+	return pgmigrate.Up(ctx, dsn, migrationFiles)
 }
