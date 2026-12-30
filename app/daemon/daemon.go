@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	goxlog "github.com/guilhermebr/gox/pkg/log"
 	"github.com/guilhermebr/gox/postgres/pgpool"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -105,8 +104,7 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 // empty key list, which means no receiver can verify a signature, so it must
 // be wired wherever endpoints are.
 func newRouter(cfg Config, services api.Services, signingKeys []api.SigningKey, log *slog.Logger) http.Handler {
-	r := chi.NewRouter()
-	r.Get("/healthz", healthz)
+	var policy http.HandlerFunc
 	// The MTA-STS policy, when this deployment publishes one. Config.Validate
 	// has already rejected an invalid MTA_STS_MX by the time run reaches
 	// here, so the error branch only guards a Config built in code that
@@ -114,9 +112,9 @@ func newRouter(cfg Config, services api.Services, signingKeys []api.SigningKey, 
 	if mxs, err := cfg.mtaSTSMXPatterns(); err != nil {
 		log.Error("MTA_STS_MX is invalid, not publishing an MTA-STS policy", "error", err)
 	} else if len(mxs) > 0 {
-		r.Get(mtaSTSPath, mtaSTSHandler(mtaSTSPolicy(cfg.mtaSTSMode(), mxs, cfg.MTASTSMaxAge)))
+		policy = mtaSTSHandler(mtaSTSPolicy(cfg.mtaSTSMode(), mxs, cfg.MTASTSMaxAge))
 	}
-	r.Mount("/", api.NewRouter(api.Config{
+	management := api.NewRouter(api.Config{
 		RegistrationToken: cfg.RegistrationToken,
 		InternalToken:     cfg.InternalToken,
 		// Derived from MTA_STS_MX rather than its own setting: see
@@ -131,8 +129,8 @@ func newRouter(cfg Config, services api.Services, signingKeys []api.SigningKey, 
 		// Sizes the internal deposit route's body limit, which must admit
 		// every message the inbox use case would accept.
 		InboxMaxMessageBytes: cfg.InboxMaxMessageBytes,
-	}, services, log))
-	return r
+	}, services, log)
+	return operationalHandler(policy, management)
 }
 
 // healthOnlyHandler is the smtp role's entire HTTP surface. That role holds
@@ -142,9 +140,30 @@ func newRouter(cfg Config, services api.Services, signingKeys []api.SigningKey, 
 // other path 404s, which is also what tells an operator's probe apart from a
 // misdirected API client: a 401 would mean the routes are there.
 func healthOnlyHandler() http.Handler {
-	r := chi.NewRouter()
-	r.Get("/healthz", healthz)
-	return r
+	return operationalHandler(nil, http.NotFoundHandler())
+}
+
+// Dispatch exact operational paths before the API can apply its JSON errors.
+func operationalHandler(policy http.HandlerFunc, fallback http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var serve http.HandlerFunc
+		switch r.URL.EscapedPath() {
+		case "/healthz":
+			serve = healthz
+		case mtaSTSPath:
+			serve = policy
+		}
+		if serve == nil {
+			fallback.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		serve(w, r)
+	})
 }
 
 // inboxSizeWarning uses the conservative ciphertext budget in docs/inbox.md.

@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/mailvault/mailvault/domain/endpoint"
 	"github.com/mailvault/mailvault/internal/listing"
 )
@@ -229,7 +228,7 @@ func (h *handler) getEndpoint(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	e, err := h.endpoints.Get(r.Context(), user.ID, chi.URLParam(r, "id"))
+	e, err := h.endpoints.Get(r.Context(), user.ID, r.PathValue("id"))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -253,7 +252,7 @@ func (h *handler) updateEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeValidation, "version must be the version of the endpoint that was read")
 		return
 	}
-	e, err := h.endpoints.Update(r.Context(), user.ID, chi.URLParam(r, "id"), req.input(), req.Version)
+	e, err := h.endpoints.Update(r.Context(), user.ID, r.PathValue("id"), req.input(), req.Version)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -270,7 +269,7 @@ func (h *handler) verifyEndpoint(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	e, err := h.endpoints.Verify(r.Context(), user.ID, chi.URLParam(r, "id"))
+	e, err := h.endpoints.Verify(r.Context(), user.ID, r.PathValue("id"))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -283,7 +282,7 @@ func (h *handler) deleteEndpoint(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.endpoints.Delete(r.Context(), user.ID, chi.URLParam(r, "id")); err != nil {
+	if err := h.endpoints.Delete(r.Context(), user.ID, r.PathValue("id")); err != nil {
 		h.fail(w, r, err)
 		return
 	}

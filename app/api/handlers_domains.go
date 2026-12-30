@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/mailvault/mailvault/domain/routing"
 	"github.com/mailvault/mailvault/internal/mailaddr"
 )
@@ -169,7 +168,7 @@ func (h *handler) getDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	d, err := h.routing.GetDomain(r.Context(), user.ID, chi.URLParam(r, "id"))
+	d, err := h.routing.GetDomain(r.Context(), user.ID, r.PathValue("id"))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -183,7 +182,7 @@ func (h *handler) deleteDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.routing.DeleteDomain(r.Context(), user.ID, chi.URLParam(r, "id")); err != nil {
+	if err := h.routing.DeleteDomain(r.Context(), user.ID, r.PathValue("id")); err != nil {
 		h.fail(w, r, err)
 		return
 	}
@@ -199,7 +198,7 @@ func (h *handler) verifyDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	d, err := h.routing.VerifyDomain(r.Context(), user.ID, chi.URLParam(r, "id"))
+	d, err := h.routing.VerifyDomain(r.Context(), user.ID, r.PathValue("id"))
 	if err != nil {
 		// routing.ErrDomainTaken means two different things depending on
 		// which call produced it, and this is the only route where it is not

@@ -1,5 +1,5 @@
 // Package api is the management REST API: registration, API keys, domains
-// and the addresses that forward mail. It speaks JSON over chi and nothing
+// and the addresses that forward mail. It speaks JSON over HTTP and nothing
 // else — every decision about what is valid, what already exists and what a
 // user owns belongs to domain/account and domain/routing, and this package's
 // only job is to translate those outcomes into status codes and one stable
@@ -17,9 +17,9 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
+	"github.com/guilhermebr/gox/pkg/httpserver"
 	"github.com/mailvault/mailvault/domain/account"
 	"github.com/mailvault/mailvault/domain/endpoint"
 	"github.com/mailvault/mailvault/domain/forward"
@@ -180,117 +180,96 @@ func NewRouter(cfg Config, s Services, log *slog.Logger) http.Handler {
 		log:                    log,
 	}
 
-	r := chi.NewRouter()
-	r.Use(middleware.RequestID)
-	// middleware.RealIP is deliberately absent. It is deprecated in chi
-	// (GHSA-3fxj-6jh8-hvhx and friends) because it rewrites r.RemoteAddr
-	// from headers any client can forge, and nothing in this package reads
-	// RemoteAddr — so it would buy a spoofing vector and no capability. A
-	// deployment that terminates behind a trusted proxy and wants the real
-	// client address should resolve it there, once, where the trust boundary
-	// actually is.
-	r.Use(recoverer(log))
-
-	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
-		writeError(w, http.StatusNotFound, codeNotFound, "no such endpoint")
-	})
-	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
-		writeError(w, http.StatusMethodNotAllowed, codeMethodNotAllowed, "that method is not allowed on this endpoint")
-	})
-
-	// Registration is the only unauthenticated /v1 route: it is where a
-	// caller gets its first key.
-	r.Group(func(r chi.Router) {
-		r.Use(registrationGate(cfg.RegistrationToken))
-		r.Post("/v1/register", h.register)
-	})
-
-	// The signing-key discovery route sits outside every auth middleware, on
-	// purpose: a receiver must be able to fetch the key that verifies our
-	// signatures before it has an account of its own, and a public key is
-	// public. Mounted unconditionally — an empty cfg.SigningKeys just
-	// renders an empty list, which is the honest answer for a deployment
-	// that has not configured one, not a 404 that would make a receiver
-	// wonder whether it asked the right host.
-	r.Get("/.well-known/mailvault-webhook-keys", h.webhookKeys)
-
-	r.Group(func(r chi.Router) {
-		r.Use(requireAuth(s.Accounts, log))
-
-		r.Get("/v1/me", h.me)
-
-		r.Get("/v1/keys", h.listKeys)
-		r.Post("/v1/keys", h.createKey)
-		r.Delete("/v1/keys/{id}", h.revokeKey)
-
-		r.Get("/v1/domains", h.listDomains)
-		r.Post("/v1/domains", h.addDomain)
-		r.Get("/v1/domains/{id}", h.getDomain)
-		r.Delete("/v1/domains/{id}", h.deleteDomain)
-		r.Post("/v1/domains/{id}/verify", h.verifyDomain)
-
-		r.Get("/v1/addresses", h.listAddresses)
-		r.Post("/v1/addresses", h.addAddress)
-		r.Get("/v1/addresses/{id}", h.getAddress)
-		r.Put("/v1/addresses/{id}", h.updateAddress)
-		r.Delete("/v1/addresses/{id}", h.deleteAddress)
-
-		// Gated on endpoints alone: a literal nil (the default for a
-		// deployment that has not wired endpoint delivery) leaves this
-		// surface unmounted rather than existing and panicking on first use.
-		if s.Endpoints != nil {
-			r.Route("/v1/endpoints", func(r chi.Router) {
-				r.Post("/", h.createEndpoint)
-				r.Get("/", h.listEndpoints)
-				r.Get("/{id}", h.getEndpoint)
-				r.Patch("/{id}", h.updateEndpoint)
-				r.Delete("/{id}", h.deleteEndpoint)
-				r.Post("/{id}/verify", h.verifyEndpoint)
-			})
+	mux := httpserver.NewMux()
+	// Each path has a method-independent fallback so even rejected requests
+	// use our JSON envelope. An explicit HEAD overrides ServeMux's GET alias.
+	paths := make(map[string]bool)
+	handle := func(method, path string, handler http.Handler) {
+		if !paths[path] {
+			mux.HandleFunc(path, methodNotAllowed)
+			paths[path] = true
 		}
+		if method == http.MethodGet {
+			mux.HandleFunc("HEAD "+path, methodNotAllowed)
+		}
+		mux.Handle(method+" "+path, handler)
+	}
+	mux.HandleFunc("/", noEndpoint)
+	handle("POST", "/v1/register", registrationGate(cfg.RegistrationToken)(http.HandlerFunc(h.register)))
+	handle("GET", "/.well-known/mailvault-webhook-keys", http.HandlerFunc(h.webhookKeys))
 
+	auth := requireAuth(s.Accounts, log)
+	protected := func(method, path string, fn http.HandlerFunc) {
+		handle(method, path, auth(fn))
+	}
+	protected("GET", "/v1/me", h.me)
+	protected("GET", "/v1/keys", h.listKeys)
+	protected("POST", "/v1/keys", h.createKey)
+	protected("DELETE", "/v1/keys/{id}", h.revokeKey)
+	protected("GET", "/v1/domains", h.listDomains)
+	protected("POST", "/v1/domains", h.addDomain)
+	protected("GET", "/v1/domains/{id}", h.getDomain)
+	protected("DELETE", "/v1/domains/{id}", h.deleteDomain)
+	protected("POST", "/v1/domains/{id}/verify", h.verifyDomain)
+	protected("GET", "/v1/addresses", h.listAddresses)
+	protected("POST", "/v1/addresses", h.addAddress)
+	protected("GET", "/v1/addresses/{id}", h.getAddress)
+	protected("PUT", "/v1/addresses/{id}", h.updateAddress)
+	protected("DELETE", "/v1/addresses/{id}", h.deleteAddress)
+
+	if s.Endpoints != nil {
+		protected("POST", "/v1/endpoints", h.createEndpoint)
+		protected("POST", "/v1/endpoints/{$}", h.createEndpoint)
+		protected("GET", "/v1/endpoints", h.listEndpoints)
+		protected("GET", "/v1/endpoints/{$}", h.listEndpoints)
+		protected("GET", "/v1/endpoints/{id}", h.getEndpoint)
+		protected("PATCH", "/v1/endpoints/{id}", h.updateEndpoint)
+		protected("DELETE", "/v1/endpoints/{id}", h.deleteEndpoint)
+		protected("POST", "/v1/endpoints/{id}/verify", h.verifyEndpoint)
+	}
+
+	if s.Inboxes != nil {
+		protected("POST", "/v1/inboxes", h.createInbox)
+		protected("POST", "/v1/inboxes/{$}", h.createInbox)
+		protected("GET", "/v1/inboxes", h.listInboxes)
+		protected("GET", "/v1/inboxes/{$}", h.listInboxes)
+		protected("GET", "/v1/inboxes/{id}", h.getInbox)
+		protected("DELETE", "/v1/inboxes/{id}", h.deleteInbox)
+		protected("GET", "/v1/inboxes/{id}/messages", h.listMessages)
+		protected("GET", "/v1/inboxes/{id}/messages/{seq}", h.getMessage)
+		protected("DELETE", "/v1/inboxes/{id}/messages/{seq}", h.deleteMessage)
+	}
+
+	if cfg.InternalToken != "" {
+		internal := requireInternalToken(cfg.InternalToken)
+		if s.Resolver != nil {
+			handle("GET", "/internal/v1/resolve", internal(http.HandlerFunc(h.resolve)))
+		}
+		if s.EndpointHealth != nil {
+			handle("POST", "/internal/v1/endpoint-health", internal(http.HandlerFunc(h.endpointHealth)))
+		}
 		if s.Inboxes != nil {
-			r.Route("/v1/inboxes", func(r chi.Router) {
-				r.Post("/", h.createInbox)
-				r.Get("/", h.listInboxes)
-				r.Get("/{id}", h.getInbox)
-				r.Delete("/{id}", h.deleteInbox)
-				r.Get("/{id}/messages", h.listMessages)
-				r.Get("/{id}/messages/{seq}", h.getMessage)
-				r.Delete("/{id}/messages/{seq}", h.deleteMessage)
-			})
+			handle("POST", "/internal/v1/inbox-messages", internal(http.HandlerFunc(h.depositInbox)))
 		}
-	})
-
-	// The internal recipient-resolve route: only for a split deployment's
-	// SMTP role, and only once both halves of that deployment are actually
-	// present. See the doc comment above.
-	if cfg.InternalToken != "" && s.Resolver != nil {
-		r.Group(func(r chi.Router) {
-			r.Use(requireInternalToken(cfg.InternalToken))
-			r.Get("/internal/v1/resolve", h.resolve)
-		})
 	}
+	return recoverer(log)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// ServeMux redirects unclean paths. API clients must receive the original
+		// 404 instead of being sent to a different endpoint.
+		path := r.URL.EscapedPath()
+		if strings.Contains(path, "//") || strings.Contains(path+"/", "/./") || strings.Contains(path+"/", "/../") {
+			noEndpoint(w, r)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
+}
 
-	// The internal delivery-health route: gated independently of resolve, on
-	// exactly the same shape — a deployment can report health without also
-	// resolving over HTTP (the all-in-one role, say), or vice versa.
-	if cfg.InternalToken != "" && s.EndpointHealth != nil {
-		r.Group(func(r chi.Router) {
-			r.Use(requireInternalToken(cfg.InternalToken))
-			r.Post("/internal/v1/endpoint-health", h.endpointHealth)
-		})
-	}
+func noEndpoint(w http.ResponseWriter, _ *http.Request) {
+	writeError(w, http.StatusNotFound, codeNotFound, "no such endpoint")
+}
 
-	// The internal deposit route: gated independently too, on the same shape.
-	if cfg.InternalToken != "" && s.Inboxes != nil {
-		r.Group(func(r chi.Router) {
-			r.Use(requireInternalToken(cfg.InternalToken))
-			r.Post("/internal/v1/inbox-messages", h.depositInbox)
-		})
-	}
-
-	return r
+func methodNotAllowed(w http.ResponseWriter, _ *http.Request) {
+	writeError(w, http.StatusMethodNotAllowed, codeMethodNotAllowed, "that method is not allowed on this endpoint")
 }
 
 // fail writes the response for err. Only an unmapped error is logged: the

@@ -127,9 +127,7 @@ func requireInternalToken(token string) func(http.Handler) http.Handler {
 }
 
 // recoverer turns a panic in a handler into the same JSON envelope every
-// other failure uses. chi's own Recoverer writes plain text, which would
-// make the one response a client is least prepared for the only one it
-// can't parse.
+// other failure uses.
 func recoverer(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

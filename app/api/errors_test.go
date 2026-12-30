@@ -16,7 +16,7 @@ func TestUnknownRouteIs404JSON(t *testing.T) {
 	assert.Equal(t, "not_found", body["error"])
 	assert.NotEmpty(t, body["message"])
 
-	// A method mismatch gets the same envelope, not chi's plain text.
+	// A method mismatch gets the same envelope as an unknown route.
 	status, body = ts.do(t, http.MethodGet, "/v1/register", "", nil)
 	assert.Equal(t, http.StatusMethodNotAllowed, status)
 	assert.Equal(t, "method_not_allowed", body["error"])

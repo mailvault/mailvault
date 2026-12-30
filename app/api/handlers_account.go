@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/mailvault/mailvault/domain/account"
 )
 
@@ -173,7 +172,7 @@ func (h *handler) revokeKey(w http.ResponseWriter, r *http.Request) {
 		force = values[0] == "true"
 	}
 
-	if err := h.accounts.RevokeKey(r.Context(), user.ID, chi.URLParam(r, "id"), force); err != nil {
+	if err := h.accounts.RevokeKey(r.Context(), user.ID, r.PathValue("id"), force); err != nil {
 		h.fail(w, r, err)
 		return
 	}

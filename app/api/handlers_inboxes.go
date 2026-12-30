@@ -10,7 +10,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/mailvault/mailvault/domain/inbox"
 )
 
@@ -108,7 +107,7 @@ func (h *handler) getInbox(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	i, err := h.inboxes.Get(r.Context(), user.ID, chi.URLParam(r, "id"))
+	i, err := h.inboxes.Get(r.Context(), user.ID, r.PathValue("id"))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -121,7 +120,7 @@ func (h *handler) deleteInbox(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.inboxes.Delete(r.Context(), user.ID, chi.URLParam(r, "id")); err != nil {
+	if err := h.inboxes.Delete(r.Context(), user.ID, r.PathValue("id")); err != nil {
 		h.fail(w, r, err)
 		return
 	}
@@ -174,7 +173,7 @@ func (h *handler) listMessages(w http.ResponseWriter, r *http.Request) {
 	// Saturate rather than overflow: the use case clamps a long wait.
 	wait := time.Duration(min(seconds, int64(math.MaxInt64/time.Second))) * time.Second
 
-	msgs, cursor, err := h.inboxes.Messages(r.Context(), user.ID, chi.URLParam(r, "id"), q, wait)
+	msgs, cursor, err := h.inboxes.Messages(r.Context(), user.ID, r.PathValue("id"), q, wait)
 	if err != nil {
 		// A client that left is not a failure, and there is nobody to answer.
 		if r.Context().Err() == nil {
@@ -196,7 +195,7 @@ func (h *handler) listMessages(w http.ResponseWriter, r *http.Request) {
 // messageSeq reads the {seq} path parameter. One that is not a number names no
 // message, so it is a 404.
 func (h *handler) messageSeq(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	seq, err := strconv.ParseInt(chi.URLParam(r, "seq"), 10, 64)
+	seq, err := strconv.ParseInt(r.PathValue("seq"), 10, 64)
 	if err != nil {
 		h.fail(w, r, inbox.ErrNotFound)
 		return 0, false
@@ -213,7 +212,7 @@ func (h *handler) getMessage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	m, err := h.inboxes.Message(r.Context(), user.ID, chi.URLParam(r, "id"), seq)
+	m, err := h.inboxes.Message(r.Context(), user.ID, r.PathValue("id"), seq)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -233,7 +232,7 @@ func (h *handler) deleteMessage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.inboxes.DropMessage(r.Context(), user.ID, chi.URLParam(r, "id"), seq); err != nil {
+	if err := h.inboxes.DropMessage(r.Context(), user.ID, r.PathValue("id"), seq); err != nil {
 		h.fail(w, r, err)
 		return
 	}

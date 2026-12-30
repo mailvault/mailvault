@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/mailvault/mailvault/domain/routing"
 )
 
@@ -194,7 +193,7 @@ func (h *handler) getAddress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a, err := h.routing.GetAddress(r.Context(), user.ID, chi.URLParam(r, "id"))
+	a, err := h.routing.GetAddress(r.Context(), user.ID, r.PathValue("id"))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -228,7 +227,7 @@ func (h *handler) updateAddress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a, err := h.routing.UpdateAddress(r.Context(), user.ID, chi.URLParam(r, "id"), routing.AddressChange{
+	a, err := h.routing.UpdateAddress(r.Context(), user.ID, r.PathValue("id"), routing.AddressChange{
 		Destinations: req.Destinations,
 		EndpointIDs:  req.EndpointIDs,
 		InboxID:      req.InboxID,
@@ -248,7 +247,7 @@ func (h *handler) deleteAddress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.routing.DeleteAddress(r.Context(), user.ID, chi.URLParam(r, "id")); err != nil {
+	if err := h.routing.DeleteAddress(r.Context(), user.ID, r.PathValue("id")); err != nil {
 		h.fail(w, r, err)
 		return
 	}
