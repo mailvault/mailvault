@@ -10,6 +10,8 @@ package buildinfo
 import (
 	"fmt"
 	"runtime/debug"
+
+	"github.com/guilhermebr/gox/pkg/buildinfo"
 )
 
 // Dev is the version of a build no release stamped.
@@ -35,36 +37,19 @@ func (i Info) String() string {
 }
 
 func fill(stamped Info, bi *debug.BuildInfo) Info {
-	out := Info{Version: Dev}
-	if stamped.Version != "" && stamped.Version != Dev {
-		out.Version = stamped.Version
+	if stamped.Version == "" {
+		stamped.Version = Dev
 	}
-	if !placeholder(stamped.Commit) {
-		out.Commit = stamped.Commit
+	if placeholder(stamped.Commit) {
+		stamped.Commit = ""
 	}
-	if !placeholder(stamped.Date) {
-		out.Date = stamped.Date
+	if placeholder(stamped.Date) {
+		stamped.Date = ""
 	}
-	if bi == nil {
-		return out
-	}
-
-	if out.Version == Dev && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
-		out.Version = bi.Main.Version
-	}
-	for _, s := range bi.Settings {
-		switch s.Key {
-		case "vcs.revision":
-			if out.Commit == "" {
-				out.Commit = s.Value
-			}
-		case "vcs.time":
-			if out.Date == "" {
-				out.Date = s.Value
-			}
-		}
-	}
-	return out
+	resolved := buildinfo.From(bi, buildinfo.Info{
+		Version: stamped.Version, Commit: stamped.Commit, Date: stamped.Date,
+	})
+	return Info{Version: resolved.Version, Commit: resolved.Commit, Date: resolved.Date}
 }
 
 // placeholder reports whether v is one of the values a build variable holds
