@@ -13,23 +13,36 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/mailvault/mailvault/pkg/mailvault.svg)](https://pkg.go.dev/github.com/mailvault/mailvault/pkg/mailvault)
 [![License](https://img.shields.io/github/license/mailvault/mailvault)](LICENSE)
 
-Self-hosted mail forwarding for your own domains: one server that accepts
-mail for `anything@yourdomain`, filters it, and delivers it where you say.
+**Programmable email for developers and AI agents.**
 
-MailVault runs an SMTP listener in front of your domain, passes every inbound
-message through an anti-spam pipeline (SPF, DKIM, DMARC, DNSBL, and
-optionally rspamd), and relays accepted mail on to the real mailboxes you
-configure — Gmail, Fastmail, another server, wherever you actually read mail.
-It can also post mail to your own [HTTP endpoint](docs/webhooks.md), or keep
-it in an [encrypted inbox](docs/inbox.md). Domains, aliases, and API keys are
-managed through a small bearer-key REST API. With forwarding and webhooks
-nothing is retained. An inbox does retain mail: stored encrypted to a key
-only you hold, for a limited time (7 days by default).
+Receive email on your own domains. Forward it to a mailbox, deliver it as a
+signed and encrypted webhook, or read it from an encrypted inbox with the
+CLI, REST API or Go SDK. Self-host MailVault with Go and PostgreSQL.
+
+[Try it locally](#try-mailvault-locally) · [Use cases](docs/use-cases.md) ·
+[Architecture](docs/architecture.md) · [Documentation](#documentation)
 
 > **Status: pre-release.** [Download v0.2.0-rc.1 for Linux or macOS](https://github.com/mailvault/mailvault/releases/tag/v0.2.0-rc.1)
 > (amd64 and arm64) to test the CLI and server. The API, CLI and settings
 > may still change. For [installation with Go](docs/cli.md#installing), pin
 > `@v0.2.0-rc.1`: `@latest` still selects the earlier implementation, `v0.1.0`.
+
+## Wait for an email in a test
+
+With the CLI signed in and a test domain verified, create an inbox and
+give it an address. Record the cursor before asking your app to send mail.
+
+```bash
+mailvault inbox add checks
+mailvault addr add login@example.com --inbox checks
+before=$(mailvault inbox cursor checks)
+# Trigger a sign-in email in your test app here.
+mailvault inbox wait checks --to login@example.com --since "$before" --wait 30s
+```
+
+The CLI decrypts the message locally. For an agent, keep credentials and
+mail in a trusted helper and return only the test result. API keys currently
+cover the entire account. See [agent workflows](docs/use-cases.md#give-an-agent-a-single-task).
 
 ## What it does
 
@@ -44,9 +57,9 @@ sender ──▶ SMTP ──▶ SPF · DKIM · DMARC ─┼─ HTTPS ──▶ y
 - **Posts** mail to your own HTTP endpoint, signed with Ed25519 and encrypted
   to an [age](https://age-encryption.org) key you provide, after the endpoint
   has answered a verification challenge. See [docs/webhooks.md](docs/webhooks.md).
-- **Keeps** mail in an inbox as ciphertext the server cannot read, for you to
+- **Keeps** mail in an inbox encrypted to your public key, for you to
   fetch from the CLI or the API. Useful for tests that wait for an email, and
-  for mail no mailbox should see. See [docs/inbox.md](docs/inbox.md).
+  for processing mail without a public callback. See [docs/inbox.md](docs/inbox.md).
 - **Filters** before any of that: each message is accepted, quarantined or
   rejected on SPF, DKIM, DMARC and blocklists. See
   [docs/verification.md](docs/verification.md).
@@ -60,6 +73,10 @@ sender ──▶ SMTP ──▶ SPF · DKIM · DMARC ─┼─ HTTPS ──▶ y
 
 It is not a mailbox server: there is no IMAP or POP, and no authenticated
 submission, so it does not send mail on your behalf.
+
+Forwarding and webhooks alone retain no message body. An inbox keeps
+ciphertext for seven days by default. MailVault processes plaintext during
+delivery and stores some [metadata](docs/inbox.md) alongside ciphertext.
 
 ## Try MailVault locally
 
