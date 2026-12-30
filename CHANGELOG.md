@@ -13,6 +13,20 @@ is available for testing.
 
 ### Since v0.2.0-rc.1
 
+- The local demo now checks a sign-in notification over SMTP and opens the
+  encrypted message with the Go SDK. Install jq alongside curl to run it.
+  The example uses a fixed test message and no external login service.
+- When a DNS server reports a temporary error, domain checks and mail
+  verification stop searching additional suffixes. A negative answer for
+  another name can no longer mask that temporary failure.
+- The daemon waits for inbox expiry and domain rechecks on shutdown and
+  interrupts pending TXT reads. SMTP drains before HTTP, with separate
+  deadlines for the two servers.
+- The API uses the Go HTTP mux through gox. Routing errors retain their JSON
+  format. The liveness response now ends in a newline.
+- The SMTP connection limiter reclaims idle entries incrementally instead
+  of scanning every host while a new connection waits.
+
 - The daemon warns when the configured inbox message size may exceed what
   the CLI and Go client can read.
 - The daemon drains SMTP and HTTP on listener failure as well as shutdown.
