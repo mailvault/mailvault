@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/mailvault/mailvault/internal/periodic"
 )
 
 // recheckBatch bounds how many claims one RecheckDomains run looks at, and
@@ -127,30 +129,9 @@ func (uc *UseCase) recheck(ctx context.Context, holder Domain) error {
 	return err
 }
 
-// RunRecheck calls RecheckDomains at once and then every every, until ctx is
+// RunRecheck calls RecheckDomains at once and then at the configured interval, until ctx is
 // done. A failed run is logged and the next one tries again. So is a run
 // that took longer than every.
 func (uc *UseCase) RunRecheck(ctx context.Context, every time.Duration) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
-		began := time.Now()
-		// An error caused by ctx ending is the shutdown, not a failure.
-		if err := uc.RecheckDomains(ctx); err != nil && ctx.Err() == nil {
-			uc.log.ErrorContext(ctx, "domain recheck failed", slog.Any("error", err))
-		}
-		// The lookups of a run are made one after another, so a run in
-		// which DNS is slow for many domains outlasts the time between
-		// runs. The next one then starts at once, and everything the job
-		// does happens later than its schedule says.
-		if took := time.Since(began); took > every && ctx.Err() == nil {
-			uc.log.WarnContext(ctx, "domain recheck took longer than the time between runs",
-				slog.Duration("took", took), slog.Duration("every", every))
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
+	periodic.Run(ctx, uc.log, "domain recheck", every, uc.RecheckDomains)
 }

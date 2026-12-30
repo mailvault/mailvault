@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mailvault/mailvault/internal/periodic"
+
 	"github.com/mailvault/mailvault/internal/mailaddr"
 )
 
@@ -177,20 +179,8 @@ func (uc *UseCase) Expire(ctx context.Context) (deleted int64, err error) {
 	return uc.repo.DeleteExpired(ctx, uc.now().UTC().Add(-uc.cfg.Retention))
 }
 
-// RunExpiry calls Expire at once and then every every, until ctx is done. A
+// RunExpiry calls Expire at once and then at the configured interval, until ctx is done. A
 // failed run is logged and the next one tries again.
 func (uc *UseCase) RunExpiry(ctx context.Context, every time.Duration) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
-		// An error caused by ctx ending is the shutdown, not a failure.
-		if _, err := uc.Expire(ctx); err != nil && ctx.Err() == nil {
-			uc.log.ErrorContext(ctx, "inbox expiry failed", slog.Any("error", err))
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
+	periodic.Run(ctx, uc.log, "inbox expiry", every, func(ctx context.Context) error { _, err := uc.Expire(ctx); return err })
 }
