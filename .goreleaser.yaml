@@ -65,6 +65,7 @@ archives:
       - examples/local/*.*
       - examples/local/dns/*
       - examples/agent-login/*
+      - examples/inbox-go/*
 
   - id: mailvault
     ids: [mailvault]

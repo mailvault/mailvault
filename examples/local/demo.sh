@@ -180,4 +180,12 @@ run mailvault inbox wait notes --to otp@example.test --since "$since" --wait 30s
 step "Check a local sign-in notification and return only the result"
 bash examples/agent-login/check.sh "$BIN/mailvault" "$smtp_port"
 
+# The source checkout has a Go module. Binary archives need no Go toolchain.
+if [ -f go.mod ]; then
+  step "Open the same notification with the Go SDK"
+  id=$(mailvault inbox show notes --output json | jq -er .id)
+  MAILVAULT_API_URL="$api" MAILVAULT_API_KEY="$(jq -er .api_key "$MAILVAULT_CONFIG")" \
+    go run ./examples/inbox-go "$id" login@example.test "$since" < "$tmp/inboxes/notes.key"
+fi
+
 step "Done. Removing the server, the containers and the temporary directory"

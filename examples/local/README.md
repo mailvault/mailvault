@@ -22,7 +22,7 @@ moves to the next free port where a default is taken:
 examples/local/demo.sh
 ```
 
-The demo also [checks a sign-in notification](../agent-login/README.md) using a temporary inbox.
+The demo also [checks a sign-in notification](../agent-login/README.md) using a temporary inbox. From source it also runs the [Go consumer](../inbox-go/README.md).
 
 `DEMO_PAUSE=2 examples/local/demo.sh` waits two seconds before each step,
 which is the pace for recording it, with `asciinema rec -c` for one.
