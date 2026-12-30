@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -693,7 +694,7 @@ func decryptPayload(t *testing.T, ciphertext []byte, identity *age.X25519Identit
 // level.
 func startDaemon(t *testing.T, cfg Config) (d deps, logs func() string) {
 	t.Helper()
-	t.Setenv("LOGGING_LEVEL", "debug")
+	cfg.LoggingLevel = "debug"
 
 	// build's logger writes to os.Stdout as it is when build runs.
 	path := filepath.Join(t.TempDir(), "daemon.log")
@@ -711,6 +712,7 @@ func startDaemon(t *testing.T, cfg Config) (d deps, logs func() string) {
 		require.NoError(t, err)
 	}
 
+	require.True(t, d.log.Enabled(ctx, slog.LevelDebug), "privacy checks must include debug logs")
 	done := make(chan error, 1)
 	go func() { done <- run(ctx, cfg, d) }()
 	t.Cleanup(func() {
