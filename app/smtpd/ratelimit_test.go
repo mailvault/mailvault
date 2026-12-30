@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guilhermebr/gox/pkg/ratelimit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,15 +29,15 @@ func (c *fakeClock) advance(d time.Duration) {
 	c.t = c.t.Add(d)
 }
 
-func newTestLimiter(perMinute, burst int) (*limiter, *fakeClock) {
+func newTestLimiter(t *testing.T, perMinute, burst int) (*limiter, *fakeClock) {
 	clock := &fakeClock{t: time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)}
-	l := newLimiter(perMinute, burst)
-	l.now = clock.now
+	l, err := newLimiter(perMinute, burst, ratelimit.WithClock(clock.now))
+	require.NoError(t, err)
 	return l, clock
 }
 
 func TestLimiterAllowsTheBurstThenDenies(t *testing.T) {
-	l, _ := newTestLimiter(60, 3)
+	l, _ := newTestLimiter(t, 60, 3)
 
 	for i := range 3 {
 		assert.True(t, l.allow("10.0.0.1"), "connection %d should be allowed", i+1)
@@ -45,7 +46,7 @@ func TestLimiterAllowsTheBurstThenDenies(t *testing.T) {
 }
 
 func TestLimiterRefillsOverTime(t *testing.T) {
-	l, clock := newTestLimiter(60, 3) // one token per second
+	l, clock := newTestLimiter(t, 60, 3) // one token per second
 
 	for range 3 {
 		require.True(t, l.allow("10.0.0.1"))
@@ -60,7 +61,7 @@ func TestLimiterRefillsOverTime(t *testing.T) {
 }
 
 func TestLimiterKeepsSeparateBucketsPerIP(t *testing.T) {
-	l, _ := newTestLimiter(60, 2)
+	l, _ := newTestLimiter(t, 60, 2)
 
 	require.True(t, l.allow("10.0.0.1"))
 	require.True(t, l.allow("10.0.0.1"))
@@ -73,7 +74,7 @@ func TestLimiterKeepsSeparateBucketsPerIP(t *testing.T) {
 
 func TestLimiterDisabledWhenRateIsNotPositive(t *testing.T) {
 	for _, perMinute := range []int{0, -1} {
-		l, _ := newTestLimiter(perMinute, 1)
+		l, _ := newTestLimiter(t, perMinute, 1)
 		for i := range 100 {
 			assert.True(t, l.allow("10.0.0.1"), "rate %d, connection %d", perMinute, i)
 		}
@@ -85,23 +86,25 @@ func TestLimiterForgetsIdleHosts(t *testing.T) {
 	// exhaustion vector: an attacker cycling source addresses would grow the
 	// map without bound. A fully refilled bucket carries no state, so dropping
 	// it is exact rather than approximate.
-	l, clock := newTestLimiter(60, 3)
+	l, clock := newTestLimiter(t, 60, 3)
 
 	for i := range 50 {
 		require.True(t, l.allow(ipN(i)))
 	}
-	require.Len(t, l.buckets, 50)
+	require.Equal(t, 50, l.Len())
 
-	// Long enough for every bucket to refill completely, and past the sweep
-	// interval.
+	// Eviction is incremental. Repeated attempts from a single host must
+	// reclaim all refilled buckets without adding new keys.
 	clock.advance(10 * time.Minute)
-	require.True(t, l.allow("10.99.99.99"))
+	for range 50 {
+		l.allow("10.99.99.99")
+	}
 
-	assert.Len(t, l.buckets, 1, "only the host that just connected should be tracked")
+	assert.Equal(t, 1, l.Len(), "only the host that just connected should be tracked")
 }
 
 func TestLimiterDoesNotForgetAHostThatIsStillThrottled(t *testing.T) {
-	l, clock := newTestLimiter(1, 3) // one token per minute — slow refill
+	l, clock := newTestLimiter(t, 1, 3) // one token per minute — slow refill
 
 	for range 3 {
 		require.True(t, l.allow("10.0.0.1"))
@@ -112,13 +115,14 @@ func TestLimiterDoesNotForgetAHostThatIsStillThrottled(t *testing.T) {
 	clock.advance(70 * time.Second)
 	require.True(t, l.allow("10.0.0.2"))
 
-	assert.Contains(t, l.buckets, "10.0.0.1",
+	require.True(t, l.allow("10.0.0.1"))
+	assert.False(t, l.allow("10.0.0.1"),
 		"a throttled host must survive the sweep, or an attacker could reset "+
 			"their own bucket by waiting exactly one sweep interval")
 }
 
 func TestLimiterIsSafeForConcurrentUse(t *testing.T) {
-	l, _ := newTestLimiter(6000, 100)
+	l, _ := newTestLimiter(t, 6000, 100)
 
 	var wg sync.WaitGroup
 	for i := range 50 {

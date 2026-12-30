@@ -329,7 +329,9 @@ func TestCountingConnDoubleCloseReleasesItsSlotExactlyOnce(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = base.Close() }()
 
-	ll := newLimitedListener(base, newLimiter(0, 0),
+	lim, err := newLimiter(0, 0)
+	require.NoError(t, err)
+	ll := newLimitedListener(base, lim,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), 1, 0, 0)
 
 	accept := func() net.Conn {

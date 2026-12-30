@@ -234,6 +234,10 @@ func Listen(cfg Config) (net.Listener, error) {
 		return nil, err
 	}
 
+	lim, err := newLimiter(cfg.RatePerMinute, cfg.RateBurst)
+	if err != nil {
+		return nil, fmt.Errorf("configuring SMTP connection limit: %w", err)
+	}
 	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
 		return nil, fmt.Errorf("listening on %s: %w", cfg.Addr, err)
@@ -249,7 +253,7 @@ func Listen(cfg Config) (net.Listener, error) {
 		log = slog.Default()
 	}
 
-	limited := newLimitedListener(ln, newLimiter(cfg.RatePerMinute, cfg.RateBurst), log,
+	limited := newLimitedListener(ln, lim, log,
 		cfg.MaxConcurrentConnections, cfg.MaxConnectionsPerIP, cfg.MaxConnectionLifetime)
 
 	if cfg.TLSMode == TLSImplicit {
