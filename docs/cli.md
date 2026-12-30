@@ -7,14 +7,14 @@ exposes — it never talks to the database.
 ## Installing
 
 Download `checksums.txt` and the archive for your system from
-[v0.2.0-rc.1](https://github.com/mailvault/mailvault/releases/tag/v0.2.0-rc.1).
+[v0.2.0-rc.2](https://github.com/mailvault/mailvault/releases/tag/v0.2.0-rc.2).
 Choose `mailvault` for the CLI or `mailvaultd` for the server. Both are
 available for Linux and macOS on amd64 and arm64. In a fresh directory,
 verify the download before extracting it. For example, on Linux amd64:
 
 ```bash
 sha256sum --check --ignore-missing checksums.txt
-tar -xzf mailvault_0.2.0-rc.1_linux_amd64.tar.gz
+tar -xzf mailvault_0.2.0-rc.2_linux_amd64.tar.gz
 ./mailvault version
 ```
 
@@ -22,7 +22,7 @@ On macOS use `shasum -a 256 --check --ignore-missing checksums.txt`.
 With Go 1.27.5 or later you can also install the same candidate from source:
 
 ```bash
-go install github.com/mailvault/mailvault/cmd/mailvault@v0.2.0-rc.1
+go install github.com/mailvault/mailvault/cmd/mailvault@v0.2.0-rc.2
 ```
 
 or build it in a checkout of this repository:
@@ -42,7 +42,7 @@ Until `v0.2.0` is released, the version has to be named:
   an earlier implementation published under this module path that has no
   `cmd/mailvault` and no `pkg/mailvault`, and the command fails with `does
   not contain package`. [CHANGELOG.md](../CHANGELOG.md) says how the two
-  differ. A release candidate, `v0.2.0-rc.1`, also has to be asked for by
+  differ. A release candidate, `v0.2.0-rc.2`, also has to be asked for by
   name: `@latest` never selects a pre-release over a release.
 
 `mailvault version` says which build it is, and `mailvaultd --version` does

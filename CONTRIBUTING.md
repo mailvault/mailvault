@@ -293,7 +293,7 @@ migration does and how to go back.
 
 ### The first regular release
 
-The first candidate, `v0.2.0-rc.1`, is public. After publishing each new
+The current candidate is `v0.2.0-rc.2`. After publishing each new
 candidate, update the download links and pinned commands and run
 `make consumer-published VERSION=<tag>` against the public proxy.
 For `v0.2.0`, make changes 2 and 3 in the last commit before tagging,
@@ -323,7 +323,7 @@ the tag while the README still says "Status: pre-release".
    and [docs/api.md](docs/api.md) pin the candidate because
    `@latest` is `v0.1.0`, the implementation this one replaced. That stops
    being true when `v0.2.0` is published, and not before: a candidate such
-   as `v0.2.0-rc.1` is a pre-release, which `@latest` never prefers to a
+   as `v0.2.0-rc.2` is a pre-release, which `@latest` never prefers to a
    release, so for a candidate the commands name its tag. Check with
    `make consumer-published VERSION=latest`, which fails until `@latest`
    is this implementation.

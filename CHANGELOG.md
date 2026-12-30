@@ -8,7 +8,7 @@ commit in it.
 ## Unreleased
 
 This will be `v0.2.0`, the first release of this implementation, after one
-or more candidates. [v0.2.0-rc.1](https://github.com/mailvault/mailvault/releases/tag/v0.2.0-rc.1)
+or more candidates. [v0.2.0-rc.2](https://github.com/mailvault/mailvault/releases/tag/v0.2.0-rc.2)
 is available for testing.
 
 ### Since v0.2.0-rc.1

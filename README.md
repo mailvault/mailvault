@@ -19,13 +19,13 @@ Receive email on your own domains. Forward it to a mailbox, deliver it as a
 signed and encrypted webhook, or read it from an encrypted inbox with the
 CLI, REST API or Go SDK. Self-host MailVault with Go and PostgreSQL.
 
-[Try it locally](#try-mailvault-locally) · [Use cases](docs/use-cases.md) ·
+[Website](https://mailvault.sh) · [Try it locally](#try-mailvault-locally) · [Use cases](docs/use-cases.md) ·
 [Architecture](docs/architecture.md) · [Documentation](#documentation)
 
-> **Status: pre-release.** [Download v0.2.0-rc.1 for Linux or macOS](https://github.com/mailvault/mailvault/releases/tag/v0.2.0-rc.1)
+> **Status: pre-release.** [Download v0.2.0-rc.2 for Linux or macOS](https://github.com/mailvault/mailvault/releases/tag/v0.2.0-rc.2)
 > (amd64 and arm64) to test the CLI and server. The API, CLI and settings
 > may still change. For [installation with Go](docs/cli.md#installing), pin
-> `@v0.2.0-rc.1`: `@latest` still selects the earlier implementation, `v0.1.0`.
+> `@v0.2.0-rc.2`: `@latest` still selects the earlier implementation, `v0.1.0`.
 
 ## Wait for an email in a test
 
@@ -85,7 +85,9 @@ SMTP provider. [examples/local](examples/local/README.md) runs a database, a
 DNS server and a mailbox beside the server, on this machine only, with
 Docker Compose. In four steps you add a made-up domain, verify it against
 that DNS, send `hi@example.test` a message with `curl`, and read it in the
-mailbox's web page with the headers the server added on the way.
+mailbox's web page with the headers the server added on the way. Run `make demo` to also check a
+sign-in notification with the [agent helper](examples/agent-login/README.md)
+and [Go consumer](examples/inbox-go/README.md).
 
 ## Quick start
 

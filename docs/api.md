@@ -242,7 +242,7 @@ It imports the standard library and nothing else, so it adds no module but
 this one to a program that uses it.
 
 ```bash
-go get github.com/mailvault/mailvault/pkg/mailvault@v0.2.0-rc.1
+go get github.com/mailvault/mailvault/pkg/mailvault@v0.2.0-rc.2
 ```
 
 Pin the candidate for the example below. To follow development, use
