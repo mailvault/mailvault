@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/guilhermebr/gox/logger"
+	goxlog "github.com/guilhermebr/gox/pkg/log"
 	"github.com/guilhermebr/gox/postgres/pgpool"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mailvault/mailvault/app/api"
@@ -336,10 +338,11 @@ func Run(ctx context.Context, cfg Config) error {
 // point of the split, not an optimisation. The all role takes both branches
 // and is byte-for-byte what this function did before roles existed.
 func build(ctx context.Context, cfg Config) (deps, error) {
-	log, err := logger.NewLogger("")
+	log, err := cfg.logger()
 	if err != nil {
 		return deps{}, fmt.Errorf("creating logger: %w", err)
 	}
+	slog.SetDefault(log)
 	log = log.With(
 		slog.String("environment", cfg.Environment),
 		slog.String("role", cfg.role()),
@@ -760,4 +763,29 @@ func run(ctx context.Context, cfg Config, d deps) error {
 	}
 
 	return errors.Join(serveErr, smtpErr, httpErr)
+}
+
+// logger keeps the existing fallback for unrecognized levels and formats.
+func (cfg Config) logger() (*slog.Logger, error) {
+	out := os.Stdout
+	if cfg.LoggingStderr {
+		out = os.Stderr
+	}
+	level, format := cfg.LoggingLevel, strings.ToLower(cfg.LoggingType)
+	if _, err := goxlog.ParseLevel(level); err != nil {
+		level = "info"
+		if cfg.Environment == "development" {
+			level = "debug"
+		}
+	}
+	if format == "" {
+		format = "text"
+	}
+	if format != "json" && format != "text" {
+		format = "json"
+		if cfg.Environment == "development" {
+			format = "text"
+		}
+	}
+	return goxlog.New(goxlog.Config{Level: level, Format: format}, goxlog.WithWriter(out))
 }

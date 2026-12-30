@@ -17,7 +17,6 @@ require (
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/guilhermebr/gox v0.9.0
-	github.com/guilhermebr/gox/logger v0.0.0-20260601202258-007f49b1a0ff
 	github.com/guilhermebr/gox/postgres v0.5.0
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/joho/godotenv v1.5.1

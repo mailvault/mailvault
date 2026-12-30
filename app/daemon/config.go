@@ -53,6 +53,9 @@ type Config struct {
 	Args conf.Args
 
 	Environment     string        `conf:"env:ENVIRONMENT,default:development"`
+	LoggingLevel    string        `conf:"env:LOGGING_LEVEL,default:info"`
+	LoggingType     string        `conf:"env:LOGGING_TYPE,default:text"`
+	LoggingStderr   bool          `conf:"env:LOGGING_STDERR,default:false"`
 	HTTPAddress     string        `conf:"env:HTTP_ADDRESS,default:0.0.0.0:3000"`
 	ShutdownTimeout time.Duration `conf:"env:SHUTDOWN_TIMEOUT,default:15s"`
 

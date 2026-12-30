@@ -71,8 +71,6 @@ github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510 h1:El6M4kTTCOh6aBiKaU
 github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510/go.mod h1:pupxD2MaaD3pAXIBCelhxNneeOaAeabZDe5s4K6zSpQ=
 github.com/guilhermebr/gox v0.9.0 h1:qwO8l6oFuX5EUXqOXSl9RGA3IntJDFlEzRup7kzGqfU=
 github.com/guilhermebr/gox v0.9.0/go.mod h1:TNmiJHnoMfS8/9xWT8mMxwfEjBxTVbQWbcjrO3VyfyQ=
-github.com/guilhermebr/gox/logger v0.0.0-20260601202258-007f49b1a0ff h1:dQm+rzqHBwyaAhqEW2LSdgddKRHHzzbG/elB/X1Ztok=
-github.com/guilhermebr/gox/logger v0.0.0-20260601202258-007f49b1a0ff/go.mod h1:R+FKr34zkASJFlL0OhGrlUFemgw7VV2WiidykflJw7I=
 github.com/guilhermebr/gox/postgres v0.5.0 h1:eYqIWOQ7JmmCCmLR0ADngLOaYpi0scGmWM7Fxb5iv8I=
 github.com/guilhermebr/gox/postgres v0.5.0/go.mod h1:CT89wrjGOgwHC/E1+eoAIf9V6avrNorJKMTPDxaaM6Q=
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
