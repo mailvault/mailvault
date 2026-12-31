@@ -10,6 +10,12 @@ candidate. Leave an existing production MX in place until the new server
 passes the tests below. Substitute your domain for **every** occurrence of
 `example.com`, including in configuration files and certificate paths.
 
+Check that nothing sends as the name you pick. A subdomain registered as
+a sending domain at an email provider is in use even with no MX of its own,
+and the `v=spf1 -all` record of step 7 would break that mail.
+On Google Cloud, read the [Compute Engine notes](#google-compute-engine-notes)
+before step 2.
+
 ## 1. Choose a provider before buying a server
 
 The deciding question is **can another mail server connect to my public IP
@@ -20,7 +26,7 @@ mail. This guide uses an authenticated relay on TCP 587 for forwarding.
 |---|---|---|
 | [Hostinger VPS](https://www.hostinger.com/support/7854530-is-smtp-port-25-blocked-on-hostinger-vps/) | Hostinger explicitly says it does not block port 25. Allow inbound TCP 25 in the VPS firewall and test. | Sending is limited to five emails per minute on all VPS plans. The limit cannot be raised. Confirm how it applies to your external relay on 587 before forwarding. |
 | [Vultr Cloud Compute](https://docs.vultr.com/what-ports-are-blocked/) | The published 25 block is outbound. Allow incoming 25 in the firewall and test. | [25 blocked by default, 587 and 465 available for a relay](https://docs.vultr.com/support/products/compute/instances/why-is-smtp-blocked). Worked example below. |
-| [Google Compute Engine](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) | The documented restriction is on egress. Add an ingress rule targeted to the VM. | External 25 usually restricted. 587 and 465 are available subject to your firewall. |
+| [Google Compute Engine](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) | The documented restriction is on egress. Add an ingress rule targeted to the VM. | External 25 usually restricted. 587 and 465 are available subject to your firewall. [Notes below](#google-compute-engine-notes). |
 | [Hetzner Cloud](https://docs.hetzner.com/cloud/servers/faq/) | Ask support to confirm inbound 25 for the account. The FAQ discusses sending. | 25 and 465 restricted by default. Use 587. |
 | [AWS EC2](https://repost.aws/knowledge-center/ec2-port-25-throttle) | Check the instance, security group and network ACL. AWS flags instance-level restrictions for inbound SMTP. | Outbound 25 restricted by default. Test the relay on 587. |
 | [Akamai / Linode](https://techdocs.akamai.com/cloud-computing/docs/send-email) | The cited restriction concerns outbound traffic. Test incoming 25. | Some accounts have 25, 465 and 587 restricted. Request access first. |
@@ -97,6 +103,11 @@ sudo ss -lntp
 Use an SSH session on port 22 for these commands. Check that the source
 address in the SSH rule is stable before enabling UFW.
 Use the [Ubuntu firewall guide](https://documentation.ubuntu.com/server/how-to/security/firewalls/).
+Ubuntu's UFW also adds an IPv6 rule for each `ufw allow 25/tcp`. It matches
+nothing while the host has no IPv6 address. To keep IPv6 closed in the host
+firewall as well, set `IPV6=no` in `/etc/default/ufw` before `ufw enable`.
+If `/var/run/reboot-required` exists after the upgrade, reboot and reconnect
+before going on.
 Check that no other MTA owns port 25. Keep PostgreSQL on loopback. Schedule
 security updates and reboots. Disable SSH password and direct root login
 only after testing a separate sudo user and checking `sudo sshd -t`.
@@ -130,6 +141,16 @@ messages with an external From header. Transactional services often require
 every From domain to be verified. Check their bounce handling, message size
 and quotas. The production SMTP role requires a relay address even when
 you only plan to use inboxes. Test the actual hostname from the VPS.
+
+- **Forwarding needs a relay that sends other people's mail.** A provider
+  that accepts only From domains verified in your account refuses a forwarded
+  message with a permanent `5xx`, since its From is the original sender's.
+  Most transactional email APIs work this way. Ask before you sign up.
+- **Inboxes and HTTP endpoints never contact the relay.** For a server that
+  only stores mail, any relay account you hold satisfies the startup check.
+  Use its real hostname and credentials and an address it accepts as
+  `FORWARD_BOUNCE_ADDRESS`, then create no address with `--to`. Skip the
+  bounce domain in step 7 and the forwarding test in step 9.
 
 ```bash
 openssl s_client -starttls smtp -connect smtp.provider.example:587 \
@@ -172,6 +193,19 @@ sudo systemctl enable --now postgresql
 sudo -u postgres createuser --login --pwprompt mailvault
 sudo -u postgres createdb --owner=mailvault mailvault
 psql -h 127.0.0.1 -U mailvault -d mailvault -W -c 'SELECT current_user'
+```
+
+When a script or an agent runs this with no terminal to answer the prompt,
+replace the last three commands. The secret is generated on the server and
+kept in a root-only file. Copy it into `DATABASE_URL` in step 5.
+
+```bash
+sudo install -o root -g root -m 0600 /dev/null /etc/mailvault/db_password
+openssl rand -hex 32 | sudo tee /etc/mailvault/db_password >/dev/null
+sudo -u postgres createuser --login mailvault
+printf "ALTER ROLE mailvault PASSWORD '%s';\n" \
+  "$(sudo cat /etc/mailvault/db_password)" | sudo -u postgres psql -q
+sudo -u postgres createdb --owner=mailvault mailvault
 ```
 
 ## 4. Get a certificate and automate renewal
@@ -510,7 +544,19 @@ QUIT
 ```
 
 Expect 250 for the local address and 550 for the unrelated one. No DATA
-is needed. Stop if the second recipient is accepted. See [SMTP replies](smtp.md)
+is needed. Stop if the second recipient is accepted. The same exchange with
+no typing, which prints only the server's replies:
+
+```bash
+{ sleep 2; for line in 'EHLO test.example.net' \
+    'MAIL FROM:<sender@example.net>' 'RCPT TO:<hello@example.com>' \
+    'RCPT TO:<other@example.net>' 'QUIT'; do
+    printf '%s\r\n' "$line"; sleep 1; done; } |
+  openssl s_client -quiet -starttls smtp -connect mx.example.com:25 \
+    -servername mx.example.com -verify_hostname mx.example.com \
+    -verify_return_error 2>&1 | grep -E '^[0-9]{3}[ -]'
+```
+ See [SMTP replies](smtp.md)
 for failures. For a fresh domain publish the following records now.
 
 ```dns
@@ -539,7 +585,21 @@ mailvault inbox wait operations --since "$before" --to hello@example.com --wait 
   jq '.authentication | {action,spf:.spf.result,dkim:.dkim.result,dmarc:.dmarc.result}'
 ```
 
-For that direct delivery look for three passes. Check the sending domain's
+For that direct delivery look for three passes. A failure here usually
+describes the sender, not this server. Use a large mailbox provider for the
+first test, then print the domains each check was made against.
+
+```bash
+mailvault inbox messages operations
+mailvault inbox read operations 1 --output json |
+  jq '.authentication | {spf, dkim, dmarc}'
+```
+
+Replace 1 with the SEQ of the message. An SPF result of `none` means the
+envelope domain publishes no SPF record. A DKIM pass whose `domain` is not
+the From domain, such as a mailbox provider's default signing domain, does
+not align, so DMARC fails with `aligned: false` although a signature verified.
+Check the sending domain's
 records, sender IP and original signature if results differ. A timeout
 warrants checking the sender's delivery report, public MX and [server
 logs](running.md#reading-the-log). Do not paste message contents or secrets
@@ -554,6 +614,16 @@ mailvault addr add forward-test@example.com --to you@example.net
 Send from a third account. Confirm arrival, inspect the destination's own
 Authentication-Results and Return-Path, and compare the original DKIM result.
 Check relay logs for AUTH, sender restrictions and bounces. Avoid loops.
+If nothing arrives, look for `relay outcome failed` with the relay's status
+code in the server log. A permanent code means the relay refused the message
+and the sender received a bounce. Remove the test address when you are done.
+With no terminal to confirm on, the command needs `--force`.
+
+```bash
+mailvault addr rm forward-test@example.com
+mailvault addr list
+```
+
 To verify your own domain's DKIM signing, send an authorized message from
 that domain through its sending service and check for an aligned DKIM pass.
 
@@ -574,3 +644,99 @@ that domain through its sending service and check for an aligned DKIM pass.
 - Encrypt [database backups](running.md#backups-and-restoring), keep a
   separate encrypted copy of configuration and client keys, and rehearse
   recovery on an isolated server. A database dump alone cannot decrypt inboxes.
+
+## 11. Read mail and return later
+
+The API stays on loopback, so every later session starts with the tunnel of
+step 6 in one terminal and the same `MAILVAULT_CONFIG` in another.
+
+```bash
+export MAILVAULT_CONFIG="$HOME/.config/mailvault-vps/config.json"
+mailvault inbox list
+mailvault inbox messages operations
+mailvault inbox read operations 1
+mailvault addr list
+```
+
+`inbox read` decrypts on the workstation with `inboxes/operations.key`. For
+a script or an agent that waits for one message, take the cursor first and
+give each consumer an inbox and an address of its own.
+
+```bash
+mailvault inbox add signups
+mailvault addr add signup-test@example.com --inbox signups
+before=$(mailvault inbox cursor signups)
+# Cause the message to be sent, then wait for it. Exit code 9 means none came.
+mailvault inbox wait signups --since "$before" --to signup-test@example.com \
+  --wait 2m --output json | jq -r '.message.subject'
+```
+
+- **An API key covers the whole account.** `mailvault keys new` adds a key
+  with the same reach, including domains and addresses. Isolate an automated
+  reader with a separate account, and give it only its own inbox key.
+- **Mail is untrusted input.** Anyone can write to a monitored address. Keep
+  the CLI config and inbox key away from an AI agent. Run the wait in a helper
+  that checks `.authentication.action`, the recipient and the expected sender,
+  and hands over only the value needed, as [agent-login](../examples/agent-login/README.md) does.
+  See [inboxes](inbox.md) for retention, quotas and exit codes.
+
+Before calling the installation done, confirm each of these.
+
+- [ ] From outside, 25, 80 and 443 answer and 3000, 5432, 465 and 587 do not.
+- [ ] `dig -x` of the IP returns the MX hostname, and that name returns the IP.
+- [ ] `certbot renew --dry-run --run-deploy-hooks` succeeded.
+- [ ] A message from another provider arrived with three passes.
+- [ ] The inbox key, the CLI config and `server.env` have encrypted backups
+      kept off the server.
+- [ ] No test address with a destination is left behind.
+
+## Google Compute Engine notes
+
+Steps 3 to 11 run unchanged on a Compute Engine VM. These points replace
+the Vultr details of step 2. Replace the project, zone and admin address.
+
+```bash
+gcloud compute networks create mailvault --subnet-mode=custom
+gcloud compute networks subnets create mailvault --network=mailvault \
+  --region=us-central1 --range=10.20.0.0/24
+gcloud compute firewall-rules create mailvault-mail --network=mailvault \
+  --allow=tcp:25,tcp:80,tcp:443 --source-ranges=0.0.0.0/0 --target-tags=mailvault
+gcloud compute firewall-rules create mailvault-ssh --network=mailvault \
+  --allow=tcp:22 --source-ranges=198.51.100.7/32 --target-tags=mailvault
+gcloud compute addresses create mailvault-mx --region=us-central1
+gcloud compute instances create mailvault-mx --zone=us-central1-a \
+  --machine-type=e2-medium --image-family=ubuntu-2404-lts-amd64 \
+  --image-project=ubuntu-os-cloud --boot-disk-size=50GB --tags=mailvault \
+  --network-interface=subnet=mailvault,address=mailvault-mx,stack-type=IPV4_ONLY \
+  --metadata=enable-oslogin=TRUE --no-service-account --no-scopes \
+  --shielded-secure-boot --deletion-protection
+```
+
+- **Network.** A new project's `default` network comes with rules that open
+  SSH and RDP to the internet. A network of its own, as above, starts with
+  no ingress. Otherwise delete `default-allow-ssh` and `default-allow-rdp`.
+  The VM needs no service account. Egress is open by default, and Google
+  blocks only destination port 25, which this guide does not use.
+- **SSH.** `gcloud compute ssh mailvault-mx` signs in with OS Login and a
+  sudo-capable user. Without a stable admin address, allow Google's
+  [IAP range](https://docs.cloud.google.com/iap/docs/using-tcp-forwarding)
+  35.235.240.0/20 on port 22 in both the cloud rule and UFW and connect with
+  `--tunnel-through-iap`. The UFW rule built from `SSH_CONNECTION` covers
+  only the address of the current session.
+- **Reverse DNS.** Set the PTR once the A record of step 2 resolves. Google
+  accepts a name only when it points back at the address, and may ask you to
+  [verify the domain](https://docs.cloud.google.com/compute/docs/instances/create-ptr-record)
+  first.
+
+```bash
+gcloud compute instances update-access-config mailvault-mx \
+  --zone=us-central1-a --public-ptr --public-ptr-domain=mx.example.com.
+dig +short -x 192.0.2.10
+```
+
+- **Tunnel.** For step 6, the same command carries the port forward.
+
+```bash
+gcloud compute ssh mailvault-mx --zone=us-central1-a -- -N \
+  -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000
+```
