@@ -18,6 +18,7 @@ mail. This guide uses an authenticated relay on TCP 587 for forwarding.
 
 | Provider and current policy | Incoming TCP 25 | Outgoing SMTP and what to do |
 |---|---|---|
+| [Hostinger VPS](https://www.hostinger.com/support/7854530-is-smtp-port-25-blocked-on-hostinger-vps/) | Hostinger explicitly says it does not block port 25. Allow inbound TCP 25 in the VPS firewall and test. | Sending is limited to five emails per minute on all VPS plans. The limit cannot be raised. Confirm how it applies to your external relay on 587 before forwarding. |
 | [Vultr Cloud Compute](https://docs.vultr.com/what-ports-are-blocked/) | The published 25 block is outbound. Allow incoming 25 in the firewall and test. | [25 blocked by default, 587 and 465 available for a relay](https://docs.vultr.com/support/products/compute/instances/why-is-smtp-blocked). Worked example below. |
 | [Google Compute Engine](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) | The documented restriction is on egress. Add an ingress rule targeted to the VM. | External 25 usually restricted. 587 and 465 are available subject to your firewall. |
 | [Hetzner Cloud](https://docs.hetzner.com/cloud/servers/faq/) | Ask support to confirm inbound 25 for the account. The FAQ discusses sending. | 25 and 465 restricted by default. Use 587. |
@@ -25,6 +26,7 @@ mail. This guide uses an authenticated relay on TCP 587 for forwarding.
 | [Akamai / Linode](https://techdocs.akamai.com/cloud-computing/docs/send-email) | The cited restriction concerns outbound traffic. Test incoming 25. | Some accounts have 25, 465 and 587 restricted. Request access first. |
 | [Scaleway Instances](https://www.scaleway.com/en/docs/instances/how-to/send-emails-from-your-instance/) | Check inbound security group rules and test. | Outbound SMTP ports restricted by default. Check eligibility and enable SMTP in the security group. |
 | [DigitalOcean Droplets](https://docs.digitalocean.com/support/why-is-smtp-blocked/) | No inbound exception promised on the cited page. Avoid for this recipe without confirmation. | 25, 465 and 587 listed as blocked. Do not assume a standard relay will work. |
+| [Latitude.sh](https://www.latitude.sh/docs/networking/firewall) | Unconfirmed. The documented firewall controls rules on the host. Opening 25 there does not establish upstream reachability. | [Ask support](https://www.latitude.sh/contact) whether your VM or bare metal server in the chosen region can receive on 25 and submit to an external relay on 587, and whether rate limits apply. |
 
 Policies reviewed on 2026-12-31. These are provider statements, not live
 tests of each region or account. Ask support about **inbound 25**, **outbound
