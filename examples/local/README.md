@@ -24,6 +24,14 @@ examples/local/demo.sh
 
 The demo also [checks a sign-in notification](../agent-login/README.md) using a temporary inbox. From source it also runs the [Go consumer](../inbox-go/README.md).
 
+Finally, [check-reset.sh](check-reset.sh) takes a fresh cursor for `notes`
+and sends a synthetic password reset notification over loopback. The inbox
+wait uses `--to reset@example.test` and `--since "$before"` to ignore mail
+for other addresses and earlier deliveries. An accepted message with the
+subject `Test password reset` prints only `reset_notification_received`.
+A timeout or a mismatch fails the demo. The fixture contains no reset link
+and the check never prints the body. No public email provider is involved.
+
 `DEMO_PAUSE=2 examples/local/demo.sh` waits two seconds before each step,
 which is the pace for recording it, with `asciinema rec -c` for one.
 

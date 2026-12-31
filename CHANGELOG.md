@@ -13,6 +13,9 @@ is available for testing.
 
 ### Since v0.2.0-rc.1
 
+- The local demo checks a synthetic password reset notification by recipient,
+  cursor and subject without logging the message body.
+
 - The local demo now checks a sign-in notification over SMTP and opens the
   encrypted message with the Go SDK. Install jq alongside curl to run it.
   The example uses a fixed test message and no external login service.

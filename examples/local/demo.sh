@@ -2,7 +2,7 @@
 # The walkthrough of README.md in this directory, run from start to finish
 # without a keystroke: start the containers and a server, register, verify
 # example.test against the local DNS, forward one message to the mailbox,
-# read an inbox, check a sign-in fixture, and remove everything.
+# read an inbox, check sign-in and password reset fixtures, and remove everything.
 #
 #   examples/local/demo.sh
 #
@@ -187,5 +187,8 @@ if [ -f go.mod ]; then
   MAILVAULT_API_URL="$api" MAILVAULT_API_KEY="$(jq -er .api_key "$MAILVAULT_CONFIG")" \
     go run ./examples/inbox-go "$id" login@example.test "$since" < "$tmp/inboxes/notes.key"
 fi
+
+step "Check a local password reset notification by recipient and subject"
+bash examples/local/check-reset.sh "$BIN/mailvault" "$smtp_port"
 
 step "Done. Removing the server, the containers and the temporary directory"

@@ -87,7 +87,8 @@ Docker Compose. In four steps you add a made-up domain, verify it against
 that DNS, send `hi@example.test` a message with `curl`, and read it in the
 mailbox's web page with the headers the server added on the way. Run `make demo` to also check a
 sign-in notification with the [agent helper](examples/agent-login/README.md)
-and [Go consumer](examples/inbox-go/README.md).
+and [Go consumer](examples/inbox-go/README.md), then verify the subject of a
+[password reset notification](examples/local/check-reset.sh).
 
 ## Quick start
 
