@@ -1,5 +1,7 @@
 # Running a MailVault server
 
+For a step-by-step installation on Ubuntu, follow the [VPS guide](vps.md).
+
 The [README](../README.md#quick-start) starts a server on your own machine,
 in development mode, to try it. This page is for the one that receives real
 mail: what it has to be given before it starts, how to run it from the image,

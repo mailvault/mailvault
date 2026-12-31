@@ -191,6 +191,8 @@ domain, err := client.AddDomain(context.Background(), "example.com")
 
 ### Run it in production
 
+[Deploy on a VPS with your own domain](docs/vps.md) walks through provider selection, DNS, TLS and a real delivery test.
+
 `ENVIRONMENT=production` starts only with a database, a hostname, a relay, a
 TLS certificate, a signing key and a registration token, and names the
 setting that is missing.
