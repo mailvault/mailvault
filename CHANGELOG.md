@@ -13,6 +13,9 @@ is available for testing.
 
 ### Since v0.2.0-rc.1
 
+- `examples/webhook-go` adds a local Go receiver for signed, age-encrypted
+  webhooks, with tests using synthetic keys and messages.
+
 - The local demo checks a synthetic password reset notification by recipient,
   cursor and subject without logging the message body.
 
