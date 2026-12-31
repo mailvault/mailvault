@@ -238,6 +238,8 @@ the [changelog](CHANGELOG.md) for shipped changes.
 
 ## Contributing
 
+Website changes belong in [mailvault/mailvault-site](https://github.com/mailvault/mailvault-site).
+
 Bug reports and changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has
 the build, the checks CI runs and how to send a change.
 

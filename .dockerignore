@@ -6,4 +6,3 @@ docs
 *.md
 .env.example
 .golangci.yml
-site
